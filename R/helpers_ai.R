@@ -83,7 +83,7 @@ get_ai_config <- function() {
     } else if (provider == "groq") {
       model <- "llama-3.3-70b-versatile"
     } else if (provider == "openrouter") {
-      model <- "liquid/lfm-2.5-2.6b:free"
+      model <- "liquid/lfm-3-1.7b:free"
     } else if (provider == "deepseek") {
       model <- "deepseek-chat"
     }
