@@ -1011,6 +1011,11 @@ server <- function(input, output, session) {
         AI_MODEL          = Sys.getenv("AI_MODEL"),
         AI_API_KEY        = Sys.getenv("AI_API_KEY"),
         AI_API_URL        = Sys.getenv("AI_API_URL"),
+        AI_VERIFY_METADATA = Sys.getenv("AI_VERIFY_METADATA"),
+        AI_BATCH_SIZE     = Sys.getenv("AI_BATCH_SIZE"),
+        AI_DELAY_BETWEEN_BATCHES = Sys.getenv("AI_DELAY_BETWEEN_BATCHES"),
+        AI_MAX_CHARS      = Sys.getenv("AI_MAX_CHARS"),
+        AI_TRANSLATE_EU   = Sys.getenv("AI_TRANSLATE_EU"),
         EU_API_PROXY_URL  = Sys.getenv("EU_API_PROXY_URL")
       )
     )

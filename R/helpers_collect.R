@@ -1281,17 +1281,29 @@ enrich_records_parallel <- function(df, log_path = NULL, conn = NULL) {
         {
           db_get_query(
             conn,
-            "SELECT id_registro, descricao_resumida, campos_inferidos_ia FROM oportunidades WHERE id_registro = ? OR hash_deduplicacao = ?",
+            "SELECT id_registro, descricao_resumida, campos_inferidos_ia, enrichment_status FROM oportunidades WHERE id_registro = ? OR hash_deduplicacao = ?",
             params = list(id, hash_val)
           )
         },
-        error = function(e) NULL
+        error = function(e) {
+          tryCatch(
+            db_get_query(
+              conn,
+              "SELECT id_registro, descricao_resumida, campos_inferidos_ia FROM oportunidades WHERE id_registro = ? OR hash_deduplicacao = ?",
+              params = list(id, hash_val)
+            ),
+            error = function(e2) NULL
+          )
+        }
       )
 
       if (!is.null(existing) && nrow(existing) > 0) {
         resumo <- existing$descricao_resumida[[1]]
         campos_ia <- existing$campos_inferidos_ia[[1]] %||% ""
-        if (!is.na(resumo) && nzchar(trimws(resumo)) && !identical(resumo, "Resumo não disponível.") && nzchar(campos_ia)) {
+        enr_st <- if ("enrichment_status" %in% names(existing)) existing$enrichment_status[[1]] %||% "" else ""
+        has_ai_summary <- "descricao_resumida" %in% safe_split(campos_ia)
+        if (!is.na(resumo) && nzchar(trimws(resumo)) && !identical(resumo, "Resumo não disponível.") &&
+            isTRUE(has_ai_summary) && !(tolower(as.character(enr_st)) %in% c("falha", "fallback_heuristico"))) {
           log_progress(sprintf("Edital '%s' já enriquecido no banco. Recuperando cache...", df$titulo[[i]]), "IA")
 
           # Carrega o registro completo do banco
@@ -1390,64 +1402,119 @@ enrich_records_parallel <- function(df, log_path = NULL, conn = NULL) {
     }
   }
 
+  # Garante colunas de proveniência no dataframe
+  if (!"enrichment_status" %in% names(df)) df$enrichment_status <- NA_character_
+  if (!"enrichment_model" %in% names(df)) df$enrichment_model <- NA_character_
+  if (!"enrichment_at" %in% names(df)) df$enrichment_at <- NA_character_
+  if (!"enrichment_error" %in% names(df)) df$enrichment_error <- NA_character_
+  cfg_info <- tryCatch(get_ai_config(), error = function(e) NULL)
+
   # Atualiza o dataframe com os resultados obtidos
   for (idx in seq_along(to_enrich_indices)) {
     i <- to_enrich_indices[[idx]]
     raw <- raw_results[[idx]]
-    if (is.null(raw) || !nzchar(raw)) next
+    df$enrichment_at[[i]] <- as.character(Sys.time())
 
-    parsed <- tryCatch(jsonlite::fromJSON(raw, simplifyVector = TRUE), error = function(e) NULL)
-
-    if (!is.null(parsed)) {
-      # Blindagem: IA pode retornar array de 6-8 objetos (simplifyVector=TRUE -> data.frame) — normaliza para primeiro registro
-      if (is.data.frame(parsed) && nrow(parsed) > 0) {
-        if (nrow(parsed) > 1 && !is.null(log_path)) {
-          log_write(log_path, "WARN", sprintf("IA retornou array de %d registros para '%s' — usando apenas o primeiro.", nrow(parsed), substr(df$titulo[[i]], 1, 50)))
-        }
-        parsed <- as.list(parsed[1, , drop = FALSE])
-        # Desembrulha colunas data.frame que viraram vetores de 1
-        parsed <- lapply(parsed, function(v) if (length(v) == 1) v[[1]] else v)
-      } else if (is.list(parsed) && !is.data.frame(parsed)) {
-        # Se algum campo é vetor/array (ex: palavras_chave com 6-8 termos como array), colapsa em string
-        # (fill_ai_field já colapsa, mas valor_financiado/moeda precisam escalar — já blindados em apply_ai_fields_to_df)
-        # Apenas loga para observabilidade
-        array_fields <- names(parsed)[vapply(parsed, function(v) length(v) > 1 && is.character(v), logical(1))]
-        if (length(array_fields) > 0 && !is.null(log_path)) {
-          # Não loga a cada edital para não poluir; apenas quando array suspeito de resposta múltipla
-          if (any(vapply(parsed[array_fields], length, integer(1)) >= 6)) {
-            log_write(log_path, "WARN", sprintf("IA retornou campos array %s para '%s' — campos serão normalizados.", paste(array_fields, collapse=","), substr(df$titulo[[i]], 1, 40)))
-          }
+    if (is.null(raw) || !nzchar(trimws(as.character(raw)))) {
+      df$enrichment_status[[i]] <- "falha"
+      df$enrichment_error[[i]] <- "IA indisponível ou retornou vazio"
+      if (!is.null(log_path)) {
+        log_write(log_path, "WARN", sprintf("Enriquecimento IA falhou (resposta vazia/erro HTTP) para '%s'.", substr(df$titulo[[i]] %||% "", 1, 60)))
+      }
+      fb <- tryCatch(apply_heuristic_fallback(df[i, , drop = FALSE]), error = function(e) NULL)
+      if (!is.null(fb) && nrow(fb) == 1L) {
+        for (col_fb in intersect(names(fb), names(df))) {
+          if (identical(col_fb, "descricao_resumida")) next
+          df[[col_fb]][[i]] <- fb[[col_fb]][[1L]]
         }
       }
-      ai <- as.list(parsed)
-      verify_enabled <- !identical(tolower(Sys.getenv("AI_VERIFY_METADATA", "true")), "false")
-      if (verify_enabled) {
-        text <- collapse_non_empty(df$titulo[[i]], df$descricao_resumida[[i]], df$descricao_completa[[i]], df$texto_bruto[[i]], sep = "\n")
-        ai <- skill_verify_metadata(ai, text, log_path)
-      }
+      next
+    }
 
-      # Verifica se a IA classificou como nao-edital
-      is_edital <- TRUE
-      if (!is.null(ai$e_edital_fomento)) {
-        val <- ai$e_edital_fomento[[1]]
-        if (is.logical(val)) {
-          is_edital <- val
-        } else if (is.character(val)) {
-          is_edital <- !tolower(val) %in% c("false", "f")
+    parsed <- parse_ai_json(raw)
+
+    if (is.null(parsed)) {
+      df$enrichment_status[[i]] <- "falha"
+      df$enrichment_error[[i]] <- "Resposta da IA não pôde ser parseada como JSON de extração"
+      if (!is.null(log_path)) {
+        preview <- gsub("[\r\n]+", " ", substr(as.character(raw), 1, 160))
+        log_write(log_path, "WARN", sprintf("Enriquecimento IA falhou (JSON inválido) para '%s'. Preview: %s", substr(df$titulo[[i]] %||% "", 1, 50), preview))
+      }
+      fb <- tryCatch(apply_heuristic_fallback(df[i, , drop = FALSE]), error = function(e) NULL)
+      if (!is.null(fb) && nrow(fb) == 1L) {
+        for (col_fb in intersect(names(fb), names(df))) {
+          if (identical(col_fb, "descricao_resumida")) next
+          df[[col_fb]][[i]] <- fb[[col_fb]][[1L]]
         }
       }
+      next
+    }
 
-      if (!is_edital) {
-        df$keep_record[[i]] <- FALSE
-        log_progress(sprintf("Descartando edital '%s' via classificação de IA (Motivo: %s)", df$titulo[[i]], ai$motivo_descarte[[1]] %||% "não especificado"), "IA")
-        next
+    ai <- as.list(parsed)
+    pre_edital <- TRUE
+    if (!is.null(ai$e_edital_fomento)) {
+      val0 <- ai$e_edital_fomento[[1]]
+      if (is.logical(val0)) {
+        pre_edital <- isTRUE(val0)
+      } else if (is.character(val0)) {
+        pre_edital <- !tolower(val0) %in% c("false", "f")
       }
+    }
+    verify_enabled <- !identical(tolower(Sys.getenv("AI_VERIFY_METADATA", "true")), "false")
+    if (verify_enabled && isTRUE(pre_edital)) {
+      text <- collapse_non_empty(df$titulo[[i]], df$descricao_resumida[[i]], df$descricao_completa[[i]], df$texto_bruto[[i]], sep = "\n")
+      ai <- skill_verify_metadata(ai, text, log_path, conn = conn)
+    }
 
-      inferred <- character()
-      res_ai <- apply_ai_fields_to_df(ai, df, i, inferred)
-      df <- res_ai$df
-      inferred <- res_ai$inferred
-      df$campos_inferidos_ia[[i]] <- paste(unique(inferred), collapse = "; ")
+    # Normaliza sinônimos/datas (ex.: pt-br -> pt) antes da validação estrita de schema
+    norm_res <- tryCatch(validate_ai_output(ai), error = function(e) NULL)
+    if (!is.null(norm_res) && !is.null(norm_res$output)) ai <- norm_res$output
+
+    # Validação de schema (preserva resumo/título/elegibilidade; limpa status e tokens inválidos)
+    validated <- tryCatch(validate_ai_schema(ai), error = function(e) NULL)
+    if (!is.null(validated)) {
+      if (!isTRUE(validated$valid) && !is.null(log_path)) {
+        for (ve in validated$errors) {
+          log_write(log_path, "WARN", sprintf("Validação de schema IA ('%s'): %s", substr(df$titulo[[i]] %||% "", 1, 40), ve))
+        }
+      }
+      ai <- validated$data
+    }
+
+    # Verifica se a IA classificou como nao-edital
+    is_edital <- TRUE
+    if (!is.null(ai$e_edital_fomento)) {
+      val <- ai$e_edital_fomento[[1]]
+      if (is.logical(val)) {
+        is_edital <- val
+      } else if (is.character(val)) {
+        is_edital <- !tolower(val) %in% c("false", "f")
+      }
+    }
+
+    if (!is_edital) {
+      df$keep_record[[i]] <- FALSE
+      log_progress(sprintf("Descartando edital '%s' via classificação de IA (Motivo: %s)", df$titulo[[i]], ai$motivo_descarte[[1]] %||% "não especificado"), "IA")
+      next
+    }
+
+    inferred <- character()
+    res_ai <- apply_ai_fields_to_df(ai, df, i, inferred)
+    df <- res_ai$df
+    inferred <- res_ai$inferred
+    df$campos_inferidos_ia[[i]] <- paste(unique(inferred), collapse = "; ")
+
+    if ("descricao_resumida" %in% inferred) {
+      df$enrichment_status[[i]] <- "ok"
+      df$enrichment_model[[i]] <- cfg_info$model %||% "n/a"
+      df$enrichment_error[[i]] <- NA_character_
+    } else {
+      df$enrichment_status[[i]] <- "falha"
+      df$enrichment_model[[i]] <- cfg_info$model %||% "n/a"
+      df$enrichment_error[[i]] <- "IA não retornou campo resumo"
+      if (!is.null(log_path)) {
+        log_write(log_path, "WARN", sprintf("IA retornou metadados sem 'resumo' para '%s' — marcado para reprocessamento.", substr(df$titulo[[i]] %||% "", 1, 60)))
+      }
     }
   }
 
@@ -3571,20 +3638,22 @@ collect_all_sources <- function(conn, source_ids = NULL, max_pages = 5, max_reco
   processed <- 0L
   inserted_total <- 0L
 
-  # MELHORIA-05: scraping por fonte em paralelo (future/furrr), erros isolados
+  # MELHORIA-05: scraping por fonte em paralelo (future/furrr), erros isolados.
+  # Enriquecimento por IA ocorre de forma coordenada por fonte no loop abaixo (com conn real,
+  # rate limiter e circuit breaker compartilhados), evitando tempestade de HTTP 429 entre 4 workers.
   scrape_results <- tryCatch(
     {
       collect_sources_parallel(
         sources_df = sources,
         max_pages = max_pages,
         max_records_per_source = max_records_per_source,
-        use_ai = use_ai,
+        use_ai = FALSE,
         log_path = log_path
       )
     },
     error = function(e) {
       log_write(log_path, "WARN", sprintf("Coleta paralela falhou (%s). Reexecutando sequencial.", e$message))
-      collect_sources_parallel(sources_df = sources, max_pages = max_pages, max_records_per_source = max_records_per_source, use_ai = use_ai, log_path = log_path, workers = 1L)
+      collect_sources_parallel(sources_df = sources, max_pages = max_pages, max_records_per_source = max_records_per_source, use_ai = FALSE, log_path = log_path, workers = 1L)
     }
   )
   if (length(scrape_results) < total) {
@@ -3626,6 +3695,40 @@ collect_all_sources <- function(conn, source_ids = NULL, max_pages = 5, max_reco
       log_write(log_path, "ERROR", sprintf("Falha ao finalizar registros da fonte %s: %s", sid, e$message))
       ensure_record_schema(tibble::tibble())
     })
+
+    # Enriquecimento por IA centralizado por fonte (após filtros de finalização e com conn real)
+    if (isTRUE(use_ai) && nrow(recs) > 0) {
+      status_data$phase <- "IA"
+      status_data$detail <- sprintf("Enriquecendo %s (%d/%d) com IA...", src$nome_fonte[[1]], i, total)
+      try(jsonlite::write_json(status_data, status_file, auto_unbox = TRUE), silent = TRUE)
+      recs <- tryCatch(
+        enrich_records_parallel(recs, log_path = log_path, conn = conn),
+        error = function(e) {
+          log_write(log_path, "WARN", sprintf("Falha no enriquecimento IA para fonte %s: %s", sid, e$message))
+          recs
+        }
+      )
+      if (nrow(recs) > 0) {
+        recs <- tryCatch(
+          {
+            recs <- ensure_record_schema(recs)
+            recs$tipo_oportunidade_original <- dplyr::coalesce(recs$tipo_oportunidade, recs$tipo_oportunidade_original)
+            detalhes_tipo <- lapply(seq_len(nrow(recs)), function(k) {
+              categorizar_tipo_oportunidade_detalhado(
+                tipo = recs$tipo_oportunidade_original[[k]],
+                titulo = recs$titulo[[k]],
+                fonte = dplyr::coalesce(recs$fonte_oficial[[k]], sid)
+              )
+            })
+            recs$tipo_oportunidade_categoria <- vapply(detalhes_tipo, `[[`, character(1), "categoria")
+            recs$tipo_oportunidade_categoria_origem <- vapply(detalhes_tipo, `[[`, character(1), "origem")
+            recs$status_oportunidade <- classify_status(recs$data_limite, recs$data_abertura, recs$data_encerramento, recs$texto_bruto)
+            recs
+          },
+          error = function(e) recs
+        )
+      }
+    }
 
     # Traduzir registros EU para pt-br (habilitado por padrao, desabilitar com AI_TRANSLATE_EU=false)
     translate_eu <- identical(tolower(Sys.getenv("AI_TRANSLATE_EU", "true")), "true")

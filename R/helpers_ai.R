@@ -83,7 +83,7 @@ get_ai_config <- function() {
     } else if (provider == "groq") {
       model <- "llama-3.3-70b-versatile"
     } else if (provider == "openrouter") {
-      model <- "liquid/lfm-3-1.7b:free"
+      model <- "openrouter/free"
     } else if (provider == "deepseek") {
       model <- "deepseek-chat"
     }
@@ -147,15 +147,29 @@ build_ai_fallback_chain <- function() {
 }
 
 get_ai_config_for <- function(provider) {
-  old_provider <- Sys.getenv("AI_PROVIDER", unset = "")
-  Sys.setenv(AI_PROVIDER = provider)
-  cfg <- get_ai_config()
-  if (nzchar(old_provider)) {
-    Sys.setenv(AI_PROVIDER = old_provider)
-  } else {
-    Sys.unsetenv("AI_PROVIDER")
+  old_vars <- c(
+    AI_PROVIDER = Sys.getenv("AI_PROVIDER", unset = NA_character_),
+    AI_MODEL = Sys.getenv("AI_MODEL", unset = NA_character_),
+    AI_API_KEY = Sys.getenv("AI_API_KEY", unset = NA_character_),
+    AI_API_URL = Sys.getenv("AI_API_URL", unset = NA_character_)
+  )
+  on.exit({
+    for (nm in names(old_vars)) {
+      if (is.na(old_vars[[nm]])) {
+        Sys.unsetenv(nm)
+      } else {
+        do.call(Sys.setenv, stats::setNames(list(old_vars[[nm]]), nm))
+      }
+    }
+  }, add = TRUE)
+
+  primary <- old_vars[["AI_PROVIDER"]]
+  is_different_provider <- is.na(primary) || !nzchar(primary) || !identical(primary, provider)
+  if (is_different_provider) {
+    Sys.unsetenv(c("AI_MODEL", "AI_API_KEY", "AI_API_URL"))
   }
-  cfg
+  Sys.setenv(AI_PROVIDER = provider)
+  get_ai_config()
 }
 
 # Circuit breaker
@@ -189,9 +203,21 @@ reset_ai_provider <- function(provider) {
   invisible(NULL)
 }
 
-ai_request_with_fallback <- function(prompt, timeout_sec = 45, retries = 2, log_path = NULL, conn = NULL) {
-  chain <- build_ai_fallback_chain()
-  chain <- chain[vapply(chain, is_ai_provider_available, logical(1))]
+ai_request_with_fallback <- function(prompt, timeout_sec = 60, retries = 3, log_path = NULL, conn = NULL) {
+  full_chain <- build_ai_fallback_chain()
+  chain <- full_chain[vapply(full_chain, is_ai_provider_available, logical(1))]
+
+  if (length(chain) == 0L) {
+    if (!is.null(log_path)) {
+      msg <- if (length(full_chain) > 0L) {
+        sprintf("Circuit breaker ativo: todos os provedores de IA em cooldown (%s).", paste(full_chain, collapse = ", "))
+      } else {
+        "Nenhum provedor de IA configurado com chave de API válida."
+      }
+      log_write(log_path, "WARN", msg)
+    }
+    return(NULL)
+  }
 
   for (provider in chain) {
     cfg <- get_ai_config_for(provider)
@@ -268,10 +294,172 @@ validate_ai_config <- function() {
   "(3) ESPECÍFICAS: com termos do domínio científico/tecnológico real do edital, nunca termos genéricos."
 )
 
-ai_make_request <- function(prompt, system_prompt = .AI_SYSTEM_PROMPT, cfg = NULL, timeout_sec = 60) {
+# Extrai estritamente o texto do assistente a partir do envelope JSON da API.
+# NUNCA faz fallback para o envelope bruto `txt` (evita vazar {id, choices, usage}
+# como se fosse resposta válida de extração quando reasoning consome o limite de tokens).
+extract_ai_response_content <- function(parsed_res, provider) {
+  if (is.null(parsed_res) || !is.list(parsed_res) || !is.null(parsed_res$error)) {
+    return(NULL)
+  }
+  val <- NULL
+  if (identical(provider, "gemini")) {
+    val <- tryCatch(parsed_res$candidates[[1]]$content$parts[[1]]$text, error = function(e) NULL)
+  } else if (provider %in% c("openai", "groq", "openrouter", "deepseek", "bluesminds", "nvidia")) {
+    val <- tryCatch(parsed_res$choices[[1]]$message$content, error = function(e) NULL)
+  } else if (identical(provider, "anthropic")) {
+    val <- tryCatch(parsed_res$content[[1]]$text, error = function(e) NULL)
+  }
+  if (is.null(val) || length(val) == 0L) {
+    return(NULL)
+  }
+  val_chr <- paste(as.character(unlist(val)), collapse = "\n")
+  if (is.na(val_chr) || !nzchar(trimws(val_chr))) {
+    return(NULL)
+  }
+  val_chr
+}
+
+extract_ai_finish_diagnostic <- function(parsed_res, provider) {
+  if (is.null(parsed_res) || !is.list(parsed_res)) return("resposta não-JSON")
+  if (!is.null(parsed_res$error)) {
+    msg <- tryCatch(as.character(parsed_res$error$message %||% parsed_res$error), error = function(e) "erro API")
+    return(sprintf("api_error=%s", substr(paste(msg, collapse = " "), 1, 180)))
+  }
+  if (provider %in% c("openai", "groq", "openrouter", "deepseek", "bluesminds", "nvidia")) {
+    fr <- tryCatch(as.character(parsed_res$choices[[1]]$finish_reason %||% "unknown"), error = function(e) "unknown")
+    r_txt <- tryCatch(parsed_res$choices[[1]]$message$reasoning %||% "", error = function(e) "")
+    r_len <- if (is.character(r_txt) && length(r_txt) > 0L) nchar(paste(r_txt, collapse = "")) else 0L
+    return(sprintf("finish_reason=%s, reasoning_chars=%d", fr, r_len))
+  }
+  if (identical(provider, "gemini")) {
+    fr <- tryCatch(as.character(parsed_res$candidates[[1]]$finishReason %||% "unknown"), error = function(e) "unknown")
+    return(sprintf("finishReason=%s", fr))
+  }
+  if (identical(provider, "anthropic")) {
+    fr <- tryCatch(as.character(parsed_res$stop_reason %||% "unknown"), error = function(e) "unknown")
+    return(sprintf("stop_reason=%s", fr))
+  }
+  "conteúdo vazio"
+}
+
+# Extrai objetos JSON top-level balanceados de texto que pode conter prosa ou dois JSONs.
+.extract_balanced_json_objects <- function(txt) {
+  chars <- strsplit(txt, "", fixed = TRUE)[[1]]
+  n <- length(chars)
+  if (n == 0L) return(character())
+  objs <- character()
+  depth <- 0L
+  in_str <- FALSE
+  esc <- FALSE
+  start_idx <- NA_integer_
+  for (k in seq_len(n)) {
+    ch <- chars[[k]]
+    if (in_str) {
+      if (esc) {
+        esc <- FALSE
+      } else if (ch == "\\") {
+        esc <- TRUE
+      } else if (ch == "\"") {
+        in_str <- FALSE
+      }
+      next
+    }
+    if (ch == "\"") {
+      in_str <- TRUE
+    } else if (ch == "{") {
+      if (depth == 0L) start_idx <- k
+      depth <- depth + 1L
+    } else if (ch == "}") {
+      if (depth > 0L) {
+        depth <- depth - 1L
+        if (depth == 0L && !is.na(start_idx)) {
+          objs <- c(objs, paste(chars[start_idx:k], collapse = ""))
+          start_idx <- NA_integer_
+        }
+      }
+    }
+  }
+  objs
+}
+
+# Parser resiliente para respostas JSON de LLMs:
+# - remove blocos <think>...</think> e cercas markdown ```json ... ```
+# - recupera objeto JSON embutido em prosa ou mescla 2 objetos (ex.: descarte separado)
+# - rejeita envelopes crus de API ({id, choices, usage}) sem campos de extração
+parse_ai_json <- function(raw) {
+  if (is.null(raw) || length(raw) == 0L) return(NULL)
+  txt <- paste(as.character(raw), collapse = "\n")
+  if (is.na(txt) || !nzchar(trimws(txt))) return(NULL)
+
+  # Remove blocos <think>...</think> (modelos de raciocínio)
+  clean <- gsub("(?is)<think>.*?</think>", "", txt, perl = TRUE)
+  clean <- trimws(clean)
+
+  # Remove cercas markdown ```json ... ``` ou ``` ... ```
+  if (grepl("^```", clean)) {
+    clean <- sub("^```[a-zA-Z0-9_-]*\\s*", "", clean)
+    clean <- sub("\\s*```\\s*$", "", clean)
+    clean <- trimws(clean)
+  }
+
+  parsed <- tryCatch(jsonlite::fromJSON(clean, simplifyVector = TRUE), error = function(e) NULL)
+
+  # Fallback: extrai objetos JSON balanceados de prosa ou múltiplos blocos JSON
+  if (is.null(parsed)) {
+    blocks <- .extract_balanced_json_objects(clean)
+    if (length(blocks) > 0L) {
+      for (blk in blocks) {
+        obj <- tryCatch(jsonlite::fromJSON(blk, simplifyVector = TRUE), error = function(e) NULL)
+        if (is.null(obj)) next
+        if (is.data.frame(obj) && nrow(obj) > 0L) {
+          obj <- as.list(obj[1, , drop = FALSE])
+          obj <- lapply(obj, function(v) if (length(v) == 1L) v[[1L]] else v)
+        }
+        if (!is.list(obj)) next
+        if (is.null(parsed)) {
+          parsed <- obj
+        } else {
+          for (nm in intersect(names(obj), c("e_edital_fomento", "motivo_descarte"))) {
+            parsed[[nm]] <- obj[[nm]]
+          }
+        }
+      }
+    }
+  }
+
+  if (is.null(parsed)) return(NULL)
+
+  if (is.data.frame(parsed)) {
+    if (nrow(parsed) == 0L) return(NULL)
+    parsed <- as.list(parsed[1, , drop = FALSE])
+    parsed <- lapply(parsed, function(v) if (length(v) == 1L) v[[1L]] else v)
+  }
+  if (!is.list(parsed)) return(NULL)
+
+  # Rejeita envelope bruto de provedor API vazado como payload
+  extraction_keys <- c(
+    "titulo_limpo", "resumo", "descricao_resumida", "elegibilidade",
+    "area_tematica", "tipo_oportunidade", "palavras_chave", "data_limite",
+    "e_edital_fomento", "motivo_descarte"
+  )
+  has_envelope_keys <- all(c("choices", "object") %in% names(parsed)) ||
+    all(c("candidates", "usageMetadata") %in% names(parsed))
+  if (has_envelope_keys && !any(extraction_keys %in% names(parsed))) {
+    return(NULL)
+  }
+
+  parsed
+}
+
+ai_make_request <- function(prompt, system_prompt = .AI_SYSTEM_PROMPT, cfg = NULL,
+                            timeout_sec = 60, include_response_format = TRUE,
+                            disable_reasoning = NULL) {
   if (is.null(cfg)) cfg <- get_ai_config()
   if (!nzchar(cfg$provider) || !nzchar(cfg$api_key)) {
     return(NULL)
+  }
+  if (is.null(disable_reasoning)) {
+    disable_reasoning <- identical(cfg$provider, "openrouter")
   }
 
   req <- NULL
@@ -288,6 +476,7 @@ ai_make_request <- function(prompt, system_prompt = .AI_SYSTEM_PROMPT, cfg = NUL
     req <- httr2::request(url) |>
       httr2::req_method("POST") |>
       httr2::req_timeout(timeout_sec) |>
+      httr2::req_error(is_error = function(resp) FALSE) |>
       httr2::req_headers(
         `Content-Type` = "application/json",
         `x-goog-api-key` = cfg$api_key
@@ -301,19 +490,28 @@ ai_make_request <- function(prompt, system_prompt = .AI_SYSTEM_PROMPT, cfg = NUL
       messages <- c(messages, list(list(role = "system", content = system_prompt)))
     }
     messages <- c(messages, list(list(role = "user", content = prompt)))
+    body <- list(
+      model = cfg$model,
+      messages = messages,
+      temperature = 0.1
+    )
+    if (isTRUE(include_response_format)) {
+      body$response_format <- list(type = "json_object")
+    }
+    # No OpenRouter, desativa reasoning por padrão para evitar modelos que gastam
+    # 100% do limite de tokens pensando e retornam content vazio (finish_reason=length).
+    if (identical(cfg$provider, "openrouter") && isTRUE(disable_reasoning)) {
+      body$reasoning <- list(enabled = FALSE)
+    }
     req <- httr2::request(url) |>
       httr2::req_method("POST") |>
       httr2::req_timeout(timeout_sec) |>
+      httr2::req_error(is_error = function(resp) FALSE) |>
       httr2::req_headers(
         `Content-Type` = "application/json",
         `Authorization` = sprintf("Bearer %s", cfg$api_key)
       ) |>
-      httr2::req_body_json(list(
-        model = cfg$model,
-        messages = messages,
-        temperature = 0.1,
-        response_format = list(type = "json_object")
-      ), auto_unbox = TRUE)
+      httr2::req_body_json(body, auto_unbox = TRUE)
   } else if (cfg$provider == "anthropic") {
     url <- cfg$api_url
     body <- list(
@@ -328,6 +526,7 @@ ai_make_request <- function(prompt, system_prompt = .AI_SYSTEM_PROMPT, cfg = NUL
     req <- httr2::request(url) |>
       httr2::req_method("POST") |>
       httr2::req_timeout(timeout_sec) |>
+      httr2::req_error(is_error = function(resp) FALSE) |>
       httr2::req_headers(
         `Content-Type` = "application/json",
         `x-api-key` = cfg$api_key,
@@ -372,6 +571,7 @@ ai_request_vision <- function(prompt, image_b64, mime = "image/png",
     req <- httr2::request(cfg$api_url) |>
       httr2::req_method("POST") |>
       httr2::req_timeout(timeout_sec) |>
+      httr2::req_error(is_error = function(resp) FALSE) |>
       httr2::req_headers(
         `Content-Type` = "application/json",
         `Authorization` = sprintf("Bearer %s", cfg$api_key)
@@ -400,6 +600,7 @@ ai_request_vision <- function(prompt, image_b64, mime = "image/png",
     req <- httr2::request(cfg$api_url) |>
       httr2::req_method("POST") |>
       httr2::req_timeout(timeout_sec) |>
+      httr2::req_error(is_error = function(resp) FALSE) |>
       httr2::req_headers(
         `Content-Type` = "application/json",
         `x-api-key` = cfg$api_key,
@@ -467,12 +668,10 @@ ai_request_vision <- function(prompt, image_b64, mime = "image/png",
         return(NULL)
       }
 
-      extracted <- NULL
-      if (cfg$provider %in% c("openai", "groq", "openrouter", "deepseek", "bluesminds", "nvidia")) {
-        extracted <- tryCatch(parsed_res$choices[[1]]$message$content %||% txt, error = function(e) txt)
-      } else if (cfg$provider == "anthropic") {
-        extracted <- tryCatch(parsed_res$content[[1]]$text %||% txt, error = function(e) txt)
+      if (status >= 400L) {
+        break
       }
+      extracted <- extract_ai_response_content(parsed_res, cfg$provider)
 
       if (!is.null(extracted) && nzchar(extracted)) {
         elapsed <- as.numeric(Sys.time() - start_time, units = "secs")
@@ -497,7 +696,7 @@ ai_request_vision <- function(prompt, image_b64, mime = "image/png",
   NULL
 }
 
-ai_request <- function(prompt, timeout_sec = 45, retries = 2, log_path = NULL, conn = NULL, cfg = NULL) {
+ai_request <- function(prompt, timeout_sec = 60, retries = 3, log_path = NULL, conn = NULL, cfg = NULL) {
   start_time <- Sys.time()
   if (is.null(cfg)) cfg <- get_ai_config()
   if (!nzchar(cfg$provider) || !nzchar(cfg$api_key)) {
@@ -505,70 +704,118 @@ ai_request <- function(prompt, timeout_sec = 45, retries = 2, log_path = NULL, c
     return(NULL)
   }
 
-  req <- ai_make_request(prompt, cfg = cfg, timeout_sec = timeout_sec)
+  include_response_format <- TRUE
+  disable_reasoning <- identical(cfg$provider, "openrouter")
+
+  req <- ai_make_request(
+    prompt, cfg = cfg, timeout_sec = timeout_sec,
+    include_response_format = include_response_format,
+    disable_reasoning = disable_reasoning
+  )
   if (is.null(req)) {
     if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("Provedor de IA não suportado ou falha ao criar request para: %s", cfg$provider))
     return(NULL)
   }
 
-  # Retry manual com suporte a Retry-After header
+  # Retry manual com suporte real a HTTP 429 (Retry-After), 400 (downgrade de params), 5xx e resposta vazia
   for (attempt in seq_len(retries + 1)) {
     resp <- tryCatch(
       {
         httr2::req_perform(req)
       },
       error = function(e) {
-        if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("Erro de rede/timeout na chamada de IA (tentativa %d/%d): %s", attempt, retries + 1, e$message))
+        if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("Erro de rede/timeout na chamada de IA [%s/%s] (tentativa %d/%d): %s", cfg$provider, cfg$model, attempt, retries + 1, redact_keys_in_text(e$message)))
         NULL
       }
     )
 
     if (is.null(resp)) {
-      if (attempt <= retries) Sys.sleep(2^attempt + stats::runif(1, 0, 1))
+      if (attempt <= retries) Sys.sleep(2^attempt + stats::runif(1, 0.5, 1.5))
       next
     }
 
-    status <- tryCatch(httr2::resp_status(resp), error = function(e) 500)
+    status <- tryCatch(httr2::resp_status(resp), error = function(e) 500L)
 
-    if (status == 429 && attempt <= retries) {
-      retry_after <- tryCatch(httr2::resp_header(resp, "Retry-After"), error = function(e) NULL)
-      delay <- if (!is.null(retry_after)) {
-        val <- suppressWarnings(as.numeric(retry_after))
-        if (!is.na(val) && val > 0) val else 2^attempt + stats::runif(1, 0, 1)
-      } else {
-        2^attempt + stats::runif(1, 0, 1)
+    if (status == 429L) {
+      if (attempt <= retries) {
+        retry_after <- tryCatch(httr2::resp_header(resp, "Retry-After"), error = function(e) NULL)
+        ra_val <- if (!is.null(retry_after)) suppressWarnings(as.numeric(retry_after)) else NA_real_
+        base_delay <- if (!is.na(ra_val) && ra_val > 0) max(ra_val, 2) else min(30, 2^attempt + 2)
+        delay <- min(60, base_delay + stats::runif(1, 0.5, 1.5))
+        if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("HTTP 429 de %s/%s — aguardando %.1fs (tentativa %d/%d)", cfg$provider, cfg$model, delay, attempt, retries + 1))
+        Sys.sleep(delay)
+        next
       }
-      if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("429 de %s — aguardando %.1fs (tentativa %d/%d)", cfg$provider, delay, attempt, retries + 1))
+      if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("HTTP 429 persistente em %s/%s após %d tentativa(s).", cfg$provider, cfg$model, retries + 1))
+      break
+    }
+
+    if (status == 400L) {
+      err_txt <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
+      if (isTRUE(disable_reasoning) && grepl("reasoning", err_txt, ignore.case = TRUE) && attempt <= retries) {
+        disable_reasoning <- FALSE
+        if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("HTTP 400 em %s/%s rejeitou reasoning=false — repetindo sem parâmetro reasoning.", cfg$provider, cfg$model))
+        req <- ai_make_request(
+          prompt, cfg = cfg, timeout_sec = timeout_sec,
+          include_response_format = include_response_format,
+          disable_reasoning = disable_reasoning
+        )
+        next
+      }
+      if (isTRUE(include_response_format) && grepl("response_format|json_object", err_txt, ignore.case = TRUE) && attempt <= retries) {
+        include_response_format <- FALSE
+        if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("HTTP 400 em %s/%s rejeitou response_format — repetindo sem response_format.", cfg$provider, cfg$model))
+        req <- ai_make_request(
+          prompt, cfg = cfg, timeout_sec = timeout_sec,
+          include_response_format = include_response_format,
+          disable_reasoning = disable_reasoning
+        )
+        next
+      }
+      if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("HTTP 400 de %s/%s: %s", cfg$provider, cfg$model, redact_keys_in_text(substr(err_txt, 1, 250))))
+      break
+    }
+
+    if (status %in% c(401L, 403L, 404L)) {
+      err_txt <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
+      if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("HTTP %d não recuperável de %s/%s: %s", status, cfg$provider, cfg$model, redact_keys_in_text(substr(err_txt, 1, 250))))
+      break
+    }
+
+    if ((status >= 500L || status == 408L) && attempt <= retries) {
+      delay <- min(30, 2^attempt + stats::runif(1, 0.5, 1.5))
+      if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("HTTP %d de %s/%s — aguardando %.1fs (tentativa %d/%d)", status, cfg$provider, cfg$model, delay, attempt, retries + 1))
       Sys.sleep(delay)
       next
     }
 
-    if (status >= 500 && attempt <= retries) {
-      Sys.sleep(2^attempt + stats::runif(1, 0, 1))
-      next
+    if (status >= 400L) {
+      err_txt <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
+      if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("HTTP %d de %s/%s: %s", status, cfg$provider, cfg$model, redact_keys_in_text(substr(err_txt, 1, 250))))
+      break
     }
 
     txt <- try(httr2::resp_body_string(resp), silent = TRUE)
     if (!inherits(txt, "try-error") && nzchar(txt)) {
       parsed_res <- try(jsonlite::fromJSON(txt, simplifyVector = FALSE), silent = TRUE)
       if (inherits(parsed_res, "try-error")) {
-        return(NULL)
+        if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("Resposta não-JSON de %s/%s (tentativa %d/%d).", cfg$provider, cfg$model, attempt, retries + 1))
+        if (attempt <= retries) Sys.sleep(2^attempt)
+        next
       }
 
-      extracted_text <- NULL
-      if (cfg$provider == "gemini") {
-        extracted_text <- tryCatch(parsed_res$candidates[[1]]$content$parts[[1]]$text %||% txt, error = function(e) txt)
-      } else if (cfg$provider %in% c("openai", "groq", "openrouter", "deepseek", "bluesminds", "nvidia")) {
-        extracted_text <- tryCatch(parsed_res$choices[[1]]$message$content %||% txt, error = function(e) txt)
-      } else if (cfg$provider == "anthropic") {
-        extracted_text <- tryCatch(parsed_res$content[[1]]$text %||% txt, error = function(e) txt)
-      }
-
-      if (!is.null(extracted_text) && nzchar(extracted_text)) {
+      extracted_text <- extract_ai_response_content(parsed_res, cfg$provider)
+      if (!is.null(extracted_text) && nzchar(trimws(extracted_text))) {
         elapsed <- as.numeric(Sys.time() - start_time, units = "secs")
         if (!is.null(conn)) log_metric(conn, cfg$provider, "ai_request", elapsed, list(provider = cfg$provider, model = cfg$model, status = status))
         return(extracted_text)
       }
+
+      diag <- extract_ai_finish_diagnostic(parsed_res, cfg$provider)
+      if (!is.null(log_path)) {
+        log_write(log_path, "WARN", sprintf("Resposta de IA sem conteúdo [%s/%s] (%s) — tentativa %d/%d", cfg$provider, cfg$model, diag, attempt, retries + 1))
+      }
+      if (attempt <= retries) Sys.sleep(2^attempt + stats::runif(1, 0.5, 1.5))
     }
   }
   elapsed <- as.numeric(Sys.time() - start_time, units = "secs")
@@ -630,19 +877,12 @@ ai_request_parallel <- function(prompts, timeout_sec = 45, log_path = NULL) {
         next
       }
 
+      if (status >= 400) next
       txt <- try(httr2::resp_body_string(resp), silent = TRUE)
       if (!inherits(txt, "try-error") && nzchar(txt)) {
         parsed_res <- try(jsonlite::fromJSON(txt, simplifyVector = FALSE), silent = TRUE)
         if (inherits(parsed_res, "try-error")) next
-        extracted_text <- NULL
-        if (cfg$provider == "gemini") {
-          extracted_text <- tryCatch(parsed_res$candidates[[1]]$content$parts[[1]]$text %||% txt, error = function(e) txt)
-        } else if (cfg$provider %in% c("openai", "groq", "openrouter", "deepseek", "bluesminds", "nvidia")) {
-          extracted_text <- tryCatch(parsed_res$choices[[1]]$message$content %||% txt, error = function(e) txt)
-        } else if (cfg$provider == "anthropic") {
-          extracted_text <- tryCatch(parsed_res$content[[1]]$text %||% txt, error = function(e) txt)
-        }
-        results[[orig_idx]] <- extracted_text
+        results[[orig_idx]] <- extract_ai_response_content(parsed_res, cfg$provider)
       }
     } else {
       err_msg <- if (inherits(resp, "error")) resp$message else "Erro desconhecido"
@@ -658,15 +898,10 @@ ai_request_parallel <- function(prompts, timeout_sec = 45, log_path = NULL) {
       if (!inherits(txt, "try-error") && nzchar(txt)) {
         parsed_res <- try(jsonlite::fromJSON(txt, simplifyVector = FALSE), silent = TRUE)
         if (!inherits(parsed_res, "try-error")) {
-          extracted_text <- NULL
-          if (cfg$provider == "gemini") {
-            extracted_text <- tryCatch(parsed_res$candidates[[1]]$content$parts[[1]]$text %||% txt, error = function(e) txt)
-          } else if (cfg$provider %in% c("openai", "groq", "openrouter", "deepseek", "bluesminds", "nvidia")) {
-            extracted_text <- tryCatch(parsed_res$choices[[1]]$message$content %||% txt, error = function(e) txt)
-          } else if (cfg$provider == "anthropic") {
-            extracted_text <- tryCatch(parsed_res$content[[1]]$text %||% txt, error = function(e) txt)
+          retry_status <- tryCatch(httr2::resp_status(retry_resp), error = function(e) 500L)
+          if (retry_status < 400L) {
+            results[[orig_idx]] <- extract_ai_response_content(parsed_res, cfg$provider)
           }
-          results[[orig_idx]] <- extracted_text
         }
       }
     }
@@ -746,10 +981,12 @@ Saída: {
 build_extraction_prompt <- function(text, current_info = list()) {
   paste(
     AI_ENRICHMENT_PROMPT,
-    "COMO CLASSIFICAR DESCARTE: retorne um JSON adicional com os campos",
-    "e_edital_fomento (boolean) e motivo_descarte (string ou null) apenas quando o texto",
-    "NÃO for um edital/grant/chamada/fellowship/bolsa principal",
-    "(ex: retificação, errata, prorrogação, resultado, manual administrativo, notícia)",
+    "COMO CLASSIFICAR DESCARTE: inclua no MESMO objeto JSON (NUNCA em um segundo JSON separado)",
+    "os campos e_edital_fomento (boolean) e motivo_descarte (string ou null).",
+    "Defina e_edital_fomento = false apenas quando o texto NÃO for um edital/grant/chamada/fellowship/bolsa principal",
+    "(ex: retificação, errata, prorrogação, resultado, portaria normativa interna, manual administrativo, formulário/declaração, notícia);",
+    "caso contrário defina e_edital_fomento = true e motivo_descarte = null.",
+    "OBRIGATÓRIO SOBRE 'resumo': sempre que e_edital_fomento = true, preencha 'resumo' com uma síntese objetiva em português (máximo 3 frases) respondendo o que é financiado, para quem e em qual área. NUNCA copie cabeçalhos institucionais, preâmbulos legais ou texto bruto.",
     "",
     "Contexto já extraído (use como ponto de partida, corrija se necessário):",
     jsonlite::toJSON(current_info, auto_unbox = TRUE, null = "null"),
@@ -768,7 +1005,7 @@ skill_extract_metadata <- function(text, current_info = list(), log_path = NULL,
     return(list())
   }
 
-  parsed <- tryCatch(jsonlite::fromJSON(raw, simplifyVector = TRUE), error = function(e) NULL)
+  parsed <- parse_ai_json(raw)
   if (is.null(parsed)) {
     return(list())
   }
@@ -823,12 +1060,30 @@ skill_verify_metadata <- function(metadata, raw_text, log_path = NULL, conn = NU
     return(metadata)
   }
 
-  parsed <- tryCatch(jsonlite::fromJSON(raw, simplifyVector = TRUE), error = function(e) NULL)
+  parsed <- parse_ai_json(raw)
   if (is.null(parsed)) {
     return(metadata)
   }
   result <- validate_ai_output(as.list(parsed))
-  result$output
+  verified <- result$output
+
+  # Mescla segura: nunca apaga um campo válido (especialmente 'resumo') da etapa 1 com NULL/vazio
+  merged <- metadata
+  for (nm in names(verified)) {
+    val <- verified[[nm]]
+    if (is.null(val) || length(val) == 0L) next
+    non_empty <- if (is.logical(val)) {
+      !is.na(val[[1L]])
+    } else if (is.numeric(val)) {
+      !is.na(val[[1L]])
+    } else {
+      !all(is.na(val)) && any(nzchar(trimws(as.character(val))))
+    }
+    if (isTRUE(non_empty)) {
+      merged[[nm]] <- val
+    }
+  }
+  merged
 }
 
 # Pipeline do Agente: Executa as skills sequencialmente

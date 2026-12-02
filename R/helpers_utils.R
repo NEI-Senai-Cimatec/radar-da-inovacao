@@ -793,8 +793,17 @@ fill_ai_field <- function(field, value, overwrite = FALSE,
   }
 
   current <- target_df[[field]][[row_idx]]
-  if (overwrite || is.null(current) || length(current) == 0 ||
-    is.na(current) || !nzchar(trimws(as.character(current)))) {
+  cur_norm <- if (!is.null(current) && length(current) > 0 && !is.na(current)) {
+    tolower(trimws(as.character(current[[1]])))
+  } else {
+    ""
+  }
+  cur_ascii <- sub("[[:punct:][:space:]]+$", "", tryCatch(normalize_text(cur_norm), error = function(e) cur_norm))
+  is_placeholder <- !nzchar(cur_norm) || cur_ascii %in% c(
+    "nao especificada", "nao especificado", "nao informada", "nao informado",
+    "resumo nao disponivel", "n/a", "na", "desconhecido"
+  )
+  if (overwrite || is_placeholder) {
     col <- target_df[[field]]
     col[[row_idx]] <- value
     target_df[[field]] <- col
@@ -813,7 +822,7 @@ apply_ai_fields_to_df <- function(ai, target_df, row_idx, inferred_fields) {
   }
 
   step("titulo", ai$titulo_limpo, TRUE)
-  step("descricao_resumida", ai$resumo, TRUE)
+  step("descricao_resumida", ai$resumo %||% ai$descricao_resumida, TRUE)
   step("palavras_chave", ai$palavras_chave, TRUE)
   step("elegibilidade", ai$elegibilidade, FALSE)
   step("area_tematica", ai$area_tematica, FALSE)
@@ -830,8 +839,8 @@ apply_ai_fields_to_df <- function(ai, target_df, row_idx, inferred_fields) {
   step("data_abertura", ai$data_abertura, TRUE)
   step("data_encerramento", ai$data_encerramento, TRUE)
 
-  # valor_financiado e moeda (tipos especiais) — blindado contra vetores (IA retorna array)
-  ai_val_raw <- ai$valor_financiado
+  # valor_financiado e moeda (tipos especiais) — aceita valor_estimado (prompt v2) e blindado contra vetores
+  ai_val_raw <- ai$valor_financiado %||% ai$valor_estimado
   if (!is.null(ai_val_raw) && length(ai_val_raw) > 0) {
     v1 <- ai_val_raw[[1]]
     if (!is.na(v1)) {
