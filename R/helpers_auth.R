@@ -91,6 +91,7 @@ supabase_authenticate <- function(email, password, conn = NULL) {
     # Opção 3: Obtém a permissão do usuário diretamente na tabela 'public.perfis' do Supabase
     user$cargo <- supabase_resolve_role(user, access_token = access_tok, conn = conn)
     is_dev <- role_has_full_access(user$cargo)
+    is_developer <- role_is_developer(user$cargo)
     
     return(list(
       success = TRUE,
@@ -98,6 +99,7 @@ supabase_authenticate <- function(email, password, conn = NULL) {
       refresh_token = body_json$refresh_token,
       user = user,
       is_dev = is_dev,
+      is_developer = is_developer,
       cargo = user$cargo,
       message = "Autenticação realizada com sucesso."
     ))
@@ -543,12 +545,14 @@ supabase_restore_session <- function(session_data, conn = NULL) {
     user <- user_res$user
     user$cargo <- supabase_resolve_role(user, access_token = access_tok, conn = conn)
     is_dev <- role_has_full_access(user$cargo)
+    is_developer <- role_is_developer(user$cargo)
     return(list(
       success = TRUE,
       user = user,
       access_token = access_tok,
       refresh_token = refresh_tok,
       is_dev = is_dev,
+      is_developer = is_developer,
       updated = FALSE
     ))
   }
@@ -570,12 +574,14 @@ supabase_restore_session <- function(session_data, conn = NULL) {
       user$cargo <- NULL
       user$cargo <- supabase_resolve_role(user, access_token = ref_res$access_token, conn = conn)
       is_dev <- role_has_full_access(user$cargo)
+      is_developer <- role_is_developer(user$cargo)
       return(list(
         success = TRUE,
         user = user,
         access_token = ref_res$access_token,
         refresh_token = ref_res$refresh_token,
         is_dev = is_dev,
+        is_developer = is_developer,
         updated = TRUE
       ))
     }
@@ -653,6 +659,42 @@ supabase_get_user_role_from_db <- function(user, access_token = NULL) {
   NULL
 }
 
+# Extrai mensagem amigável de erro de respostas REST/RPC do Supabase
+supabase_extract_error_message <- function(body_text, fallback = "Erro inesperado na comunicação com o Supabase.") {
+  body_json <- tryCatch(jsonlite::fromJSON(body_text %||% "", simplifyVector = FALSE), error = function(e) NULL)
+  if (is.list(body_json)) {
+    msg <- body_json$message %||% body_json$msg %||% body_json$error_description %||% body_json$details %||% body_json$hint %||% ""
+    msg <- trimws(as.character(msg %||% ""))
+    if (nzchar(msg)) return(msg)
+  }
+  txt <- trimws(as.character(body_text %||% ""))
+  if (nzchar(txt) && nchar(txt) <= 300) return(txt)
+  fallback
+}
+
+# Normaliza colunas retornadas pelas consultas de perfis no Supabase
+normalize_supabase_profiles_df <- function(df) {
+  if (!is.data.frame(df) || nrow(df) == 0) {
+    return(tibble::tibble(
+      id = character(),
+      email = character(),
+      cargo = character(),
+      criado_em = character(),
+      atualizado_em = character(),
+      ultimo_acesso_em = character()
+    ))
+  }
+  out <- tibble::as_tibble(df)
+  for (col in c("id", "email", "cargo", "criado_em", "atualizado_em", "ultimo_acesso_em")) {
+    if (!col %in% names(out)) {
+      out[[col]] <- NA_character_
+    } else {
+      out[[col]] <- as.character(out[[col]])
+    }
+  }
+  out[, c("id", "email", "cargo", "criado_em", "atualizado_em", "ultimo_acesso_em")]
+}
+
 # Consulta todos os perfis cadastrados no Supabase (para visualização no painel de gestão)
 supabase_get_all_profiles <- function(access_token = NULL) {
   cfg <- supabase_get_config()
@@ -672,7 +714,7 @@ supabase_get_all_profiles <- function(access_token = NULL) {
       httr2::req_headers(!!!headers) |>
       httr2::req_url_query(select = "id,email,cargo,criado_em", order = "email.asc") |>
       httr2::req_error(is_error = function(resp) FALSE) |>
-      httr2::req_timeout(5) |>
+      httr2::req_timeout(8) |>
       httr2::req_perform()
   }, error = function(e) NULL)
   
@@ -688,6 +730,228 @@ supabase_get_all_profiles <- function(access_token = NULL) {
   }
   
   tibble::tibble()
+}
+
+# Lista usuários via RPC dev_listar_usuarios (exclusiva de Desenvolvedores) com fallback para public.perfis
+supabase_dev_list_users <- function(access_token = NULL) {
+  cfg <- supabase_get_config()
+  if (!isTRUE(cfg$is_configured)) {
+    return(list(
+      success = FALSE,
+      users = normalize_supabase_profiles_df(NULL),
+      rpc_available = FALSE,
+      source = "unconfigured",
+      message = "Supabase não configurado no arquivo .Renviron."
+    ))
+  }
+  tok <- trimws(as.character(access_token %||% ""))
+  if (!nzchar(tok)) {
+    return(list(
+      success = FALSE,
+      users = normalize_supabase_profiles_df(NULL),
+      rpc_available = FALSE,
+      source = "unauthenticated",
+      message = "Sessão Supabase ausente. Faça login novamente."
+    ))
+  }
+
+  rpc_endpoint <- paste0(cfg$url, "/rest/v1/rpc/dev_listar_usuarios")
+  resp <- tryCatch({
+    httr2::request(rpc_endpoint) |>
+      httr2::req_headers(
+        "apikey" = cfg$anon_key,
+        "Authorization" = paste("Bearer", tok),
+        "Content-Type" = "application/json",
+        "Accept" = "application/json"
+      ) |>
+      httr2::req_body_raw("{}", type = "application/json") |>
+      httr2::req_error(is_error = function(resp) FALSE) |>
+      httr2::req_timeout(10) |>
+      httr2::req_perform()
+  }, error = function(e) e)
+
+  if (inherits(resp, "error")) {
+    return(list(
+      success = FALSE,
+      users = normalize_supabase_profiles_df(NULL),
+      rpc_available = FALSE,
+      source = "network_error",
+      message = sprintf("Falha ao consultar usuários no Supabase: %s", conditionMessage(resp))
+    ))
+  }
+
+  status <- httr2::resp_status(resp)
+  body_text <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
+
+  if (status >= 200 && status < 300) {
+    body_df <- tryCatch(jsonlite::fromJSON(body_text, simplifyDataFrame = TRUE), error = function(e) NULL)
+    return(list(
+      success = TRUE,
+      users = normalize_supabase_profiles_df(body_df),
+      rpc_available = TRUE,
+      source = "rpc",
+      message = NULL
+    ))
+  }
+
+  err_msg <- supabase_extract_error_message(body_text, sprintf("Erro HTTP %s ao listar usuários.", status))
+  is_missing_rpc <- !(status %in% c(401L, 403L)) && (status == 404 || grepl("dev_listar_usuarios|pgrst202|could not find the function", tolower(paste(body_text, err_msg))))
+
+  if (is_missing_rpc) {
+    fallback_df <- supabase_get_all_profiles(access_token = tok)
+    return(list(
+      success = TRUE,
+      users = normalize_supabase_profiles_df(fallback_df),
+      rpc_available = FALSE,
+      source = "table",
+      message = "As funções SQL do Painel do Desenvolvedor ainda não foram aplicadas no Supabase (execute sql/setup_supabase_perfis.sql)."
+    ))
+  }
+
+  list(
+    success = FALSE,
+    users = normalize_supabase_profiles_df(NULL),
+    rpc_available = FALSE,
+    source = "error",
+    status_code = as.integer(status),
+    message = err_msg
+  )
+}
+
+# Atualiza o cargo de um usuário no Supabase via RPC dev_atualizar_cargo_usuario (exclusivo de Desenvolvedores)
+supabase_dev_update_user_role <- function(access_token, target_user_id, new_cargo) {
+  tok <- trimws(as.character(access_token %||% ""))
+  target_id <- trimws(as.character(target_user_id %||% ""))
+  norm_cargo <- canonical_role(new_cargo)
+
+  if (!norm_cargo %in% c("leitor", "diretoria", "superintendencia", "desenvolvedor")) {
+    return(list(
+      success = FALSE,
+      message = sprintf("Nível de acesso inválido: '%s'.", as.character(new_cargo %||% ""))
+    ))
+  }
+  if (!nzchar(target_id)) {
+    return(list(success = FALSE, message = "Identificador do usuário alvo não informado."))
+  }
+  if (!nzchar(tok)) {
+    return(list(success = FALSE, message = "Sessão Supabase ausente. Faça login novamente."))
+  }
+
+  cfg <- supabase_get_config()
+  if (!isTRUE(cfg$is_configured)) {
+    return(list(success = FALSE, message = "Configuração do Supabase ausente no arquivo .Renviron."))
+  }
+
+  rpc_endpoint <- paste0(cfg$url, "/rest/v1/rpc/dev_atualizar_cargo_usuario")
+  resp <- tryCatch({
+    httr2::request(rpc_endpoint) |>
+      httr2::req_headers(
+        "apikey" = cfg$anon_key,
+        "Authorization" = paste("Bearer", tok),
+        "Content-Type" = "application/json",
+        "Accept" = "application/json"
+      ) |>
+      httr2::req_body_json(list(
+        p_target_user_id = target_id,
+        p_novo_cargo = norm_cargo
+      ), auto_unbox = TRUE) |>
+      httr2::req_error(is_error = function(resp) FALSE) |>
+      httr2::req_timeout(10) |>
+      httr2::req_perform()
+  }, error = function(e) e)
+
+  if (inherits(resp, "error")) {
+    return(list(
+      success = FALSE,
+      message = sprintf("Erro de conexão ao atualizar nível no Supabase: %s", conditionMessage(resp))
+    ))
+  }
+
+  status <- httr2::resp_status(resp)
+  body_text <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
+
+  if (status >= 200 && status < 300) {
+    return(list(
+      success = TRUE,
+      cargo = norm_cargo,
+      message = "Nível de acesso atualizado no Supabase com sucesso."
+    ))
+  }
+
+  err_msg <- supabase_extract_error_message(body_text, sprintf("Falha ao atualizar cargo (HTTP %s).", status))
+  is_missing_rpc <- !(status %in% c(401L, 403L)) && (status == 404 || grepl("dev_atualizar_cargo_usuario|pgrst202|could not find the function", tolower(paste(body_text, err_msg))))
+
+  if (is_missing_rpc) {
+    patch_endpoint <- paste0(cfg$url, "/rest/v1/perfis?id=eq.", utils::URLencode(target_id, reserved = TRUE))
+    patch_resp <- tryCatch({
+      httr2::request(patch_endpoint) |>
+        httr2::req_headers(
+          "apikey" = cfg$anon_key,
+          "Authorization" = paste("Bearer", tok),
+          "Content-Type" = "application/json",
+          "Accept" = "application/json",
+          "Prefer" = "return=representation"
+        ) |>
+        httr2::req_method("PATCH") |>
+        httr2::req_body_json(list(cargo = norm_cargo), auto_unbox = TRUE) |>
+        httr2::req_error(is_error = function(resp) FALSE) |>
+        httr2::req_timeout(10) |>
+        httr2::req_perform()
+    }, error = function(e) NULL)
+
+    if (!is.null(patch_resp) && httr2::resp_status(patch_resp) %in% c(200, 201)) {
+      p_body <- tryCatch(httr2::resp_body_string(patch_resp), error = function(e) "[]")
+      p_json <- tryCatch(jsonlite::fromJSON(p_body, simplifyDataFrame = TRUE), error = function(e) NULL)
+      if (is.data.frame(p_json) && nrow(p_json) > 0) {
+        return(list(
+          success = TRUE,
+          cargo = norm_cargo,
+          message = "Nível de acesso atualizado no Supabase com sucesso."
+        ))
+      }
+    }
+
+    return(list(
+      success = FALSE,
+      missing_sql = TRUE,
+      message = "Não foi possível salvar no Supabase porque as regras SQL de edição ainda não foram aplicadas. Execute sql/setup_supabase_perfis.sql no SQL Editor do Supabase."
+    ))
+  }
+
+  list(success = FALSE, status_code = as.integer(status), message = err_msg)
+}
+
+# Consulta a trilha de auditoria de alterações de cargo no Supabase (exclusivo de Desenvolvedores)
+supabase_dev_list_audit_logs <- function(access_token = NULL, limit = 50) {
+  tok <- trimws(as.character(access_token %||% ""))
+  if (!nzchar(tok)) return(tibble::tibble())
+  cfg <- supabase_get_config()
+  if (!isTRUE(cfg$is_configured)) return(tibble::tibble())
+
+  endpoint <- paste0(cfg$url, "/rest/v1/perfis_audit_logs")
+  resp <- tryCatch({
+    httr2::request(endpoint) |>
+      httr2::req_headers(
+        "apikey" = cfg$anon_key,
+        "Authorization" = paste("Bearer", tok),
+        "Accept" = "application/json"
+      ) |>
+      httr2::req_url_query(
+        select = "id,ator_email,alvo_email,cargo_anterior,cargo_novo,criado_em",
+        order = "criado_em.desc",
+        limit = as.integer(limit)
+      ) |>
+      httr2::req_error(is_error = function(resp) FALSE) |>
+      httr2::req_timeout(8) |>
+      httr2::req_perform()
+  }, error = function(e) NULL)
+
+  if (is.null(resp) || httr2::resp_status(resp) < 200 || httr2::resp_status(resp) >= 300) {
+    return(tibble::tibble())
+  }
+  body_text <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
+  body_df <- tryCatch(jsonlite::fromJSON(body_text, simplifyDataFrame = TRUE), error = function(e) NULL)
+  if (is.data.frame(body_df)) tibble::as_tibble(body_df) else tibble::tibble()
 }
 
 # ─── Cargos com acesso total ──────────────────────────────────────────────────
@@ -722,6 +986,9 @@ canonical_role <- function(x) {
 
 role_has_full_access <- function(x) canonical_role(x) %in% names(ROLE_FULL_ACCESS)
 
+# Verifica se o cargo é estritamente Desenvolvedor (único perfil que altera acessos de outros usuários)
+role_is_developer <- function(x) identical(canonical_role(x), "desenvolvedor")
+
 # Nome exibido na interface
 role_display_name <- function(x) {
   switch(canonical_role(x),
@@ -753,8 +1020,9 @@ supabase_resolve_role <- function(user, access_token = NULL, conn = NULL) {
   if (nzchar(email) && length(cfg$dev_emails) > 0 && email %in% cfg$dev_emails) return("diretoria")
 
   if (!is.null(conn)) {
+    qry_fn <- if (exists("db_qry", mode = "function")) db_qry else DBI::dbGetQuery
     db_role <- tryCatch({
-      res <- DBI::dbGetQuery(conn, "SELECT role FROM user_permissions WHERE lower(email) = lower(?)", params = list(email))
+      res <- qry_fn(conn, "SELECT role FROM user_permissions WHERE lower(email) = lower(?)", params = list(email))
       if (nrow(res) > 0) canonical_role(res$role[[1]]) else ""
     }, error = function(e) "")
     if (db_role %in% names(ROLE_FULL_ACCESS)) return(db_role)
@@ -774,6 +1042,11 @@ supabase_is_dev_or_diretoria <- function(user, access_token = NULL, conn = NULL)
   role_has_full_access(supabase_resolve_role(user, access_token = access_token, conn = conn))
 }
 
+# Determina se o usuário possui estritamente o perfil Desenvolvedor
+supabase_is_developer <- function(user, access_token = NULL, conn = NULL) {
+  role_is_developer(supabase_resolve_role(user, access_token = access_token, conn = conn))
+}
+
 # Retorna a descrição amigável do nível de acesso
 get_user_role_label <- function(user, is_dev = NULL, conn = NULL, access_token = NULL) {
   if (is.null(user)) return("Não autenticado")
@@ -782,22 +1055,26 @@ get_user_role_label <- function(user, is_dev = NULL, conn = NULL, access_token =
   role_display_name(r)
 }
 
-# Garante que as tabelas de auditoria e de permissões existam no banco SQLite
+# Garante que as tabelas de auditoria e de permissões existam no banco SQLite/PostgreSQL
 ensure_auth_db_table <- function(conn) {
   if (is.null(conn)) return(invisible(FALSE))
+  is_pg <- exists("db_is_postgres", mode = "function") && isTRUE(db_is_postgres(conn))
+  exec_fn <- if (exists("db_exec", mode = "function")) db_exec else DBI::dbExecute
   tryCatch({
-    DBI::dbExecute(conn, "
+    id_col <- if (is_pg) "INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY" else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    ts_def <- if (is_pg) "TEXT DEFAULT CURRENT_TIMESTAMP" else "TEXT DEFAULT (datetime('now', 'localtime'))"
+    exec_fn(conn, sprintf("
       CREATE TABLE IF NOT EXISTS user_access_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id %s,
         user_id TEXT,
         email TEXT,
         role TEXT,
         action TEXT,
         details TEXT,
-        timestamp TEXT DEFAULT (datetime('now', 'localtime'))
+        timestamp %s
       )
-    ")
-    DBI::dbExecute(conn, "
+    ", id_col, ts_def))
+    exec_fn(conn, "
       CREATE TABLE IF NOT EXISTS user_permissions (
         email TEXT PRIMARY KEY,
         role TEXT DEFAULT 'usuario',
@@ -808,15 +1085,16 @@ ensure_auth_db_table <- function(conn) {
   }, error = function(e) invisible(FALSE))
 }
 
-# Salva ou atualiza a permissão de um usuário no SQLite
+# Salva ou atualiza a permissão de um usuário no banco local (fallback)
 set_user_permission <- function(conn, email, role = "usuario") {
   if (is.null(conn) || !nzchar(trimws(email %||% ""))) return(invisible(FALSE))
   email <- tolower(trimws(email))
   role <- tolower(trimws(role))
   now_str <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+  exec_fn <- if (exists("db_exec", mode = "function")) db_exec else DBI::dbExecute
   
   tryCatch({
-    DBI::dbExecute(
+    exec_fn(
       conn,
       "INSERT INTO user_permissions (email, role, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(email) DO UPDATE SET role = excluded.role, updated_at = excluded.updated_at",
@@ -830,17 +1108,19 @@ set_user_permission <- function(conn, email, role = "usuario") {
 remove_user_permission <- function(conn, email) {
   if (is.null(conn) || !nzchar(trimws(email %||% ""))) return(invisible(FALSE))
   email <- tolower(trimws(email))
+  exec_fn <- if (exists("db_exec", mode = "function")) db_exec else DBI::dbExecute
   tryCatch({
-    DBI::dbExecute(conn, "DELETE FROM user_permissions WHERE lower(email) = lower(?)", params = list(email))
+    exec_fn(conn, "DELETE FROM user_permissions WHERE lower(email) = lower(?)", params = list(email))
     invisible(TRUE)
   }, error = function(e) invisible(FALSE))
 }
 
-# Obtém a lista de todas as permissões cadastradas no SQLite
+# Obtém a lista de todas as permissões cadastradas no banco local
 get_user_permissions <- function(conn) {
   if (is.null(conn)) return(tibble::tibble(email = character(), role = character(), updated_at = character()))
+  qry_fn <- if (exists("db_qry", mode = "function")) db_qry else DBI::dbGetQuery
   tryCatch({
-    res <- DBI::dbGetQuery(conn, "SELECT email, role, updated_at FROM user_permissions ORDER BY email ASC")
+    res <- qry_fn(conn, "SELECT email, role, updated_at FROM user_permissions ORDER BY email ASC")
     tibble::as_tibble(res)
   }, error = function(e) tibble::tibble(email = character(), role = character(), updated_at = character()))
 }

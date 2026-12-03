@@ -1456,3 +1456,38 @@ window.copyReportToClipboard = function() {
     alert('Relatório copiado para a área de transferência!');
   });
 };
+
+// Delegação de evento do Painel do Desenvolvedor: alteração direta de nível de acesso no Supabase
+if (window.$) {
+  $(document).on('change', '.dev-role-select', function() {
+    var el = $(this);
+    var uid = el.attr('data-user-id') || '';
+    var newRole = el.val() || '';
+    var prevRole = el.attr('data-current-role') || '';
+    if (!uid || !newRole || newRole === prevRole) return;
+
+    el.prop('disabled', true);
+    var row = el.closest('tr');
+    if (row.length) {
+      row.addClass('dev-row-saving');
+      row.find('.dev-row-feedback').html('<i class="fa fa-spinner fa-spin"></i> Salvando...');
+    }
+
+    if (window.Shiny && window.Shiny.setInputValue) {
+      window.Shiny.setInputValue('dev_change_user_role', {
+        user_id: uid,
+        cargo: newRole,
+        prev_cargo: prevRole,
+        ts: Date.now()
+      }, { priority: 'event' });
+    }
+  });
+
+  $(document).on('click', '.btn-remove-local-perm', function() {
+    var em = $(this).attr('data-perm-email') || '';
+    if (!em) return;
+    if (window.Shiny && window.Shiny.setInputValue) {
+      window.Shiny.setInputValue('btn_remove_perm_email', em, { priority: 'event' });
+    }
+  });
+}

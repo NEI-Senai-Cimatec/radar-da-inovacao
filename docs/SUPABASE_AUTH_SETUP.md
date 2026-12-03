@@ -7,16 +7,15 @@ Este documento é o guia definitivo para configurar o **Supabase** e gerenciar p
 
 ## 1. Níveis de Acesso e Regras de Negócio
 
-| Recurso / Funcionalidade | Usuário Não Autenticado | Usuário Padrão (`leitor`) | Desenvolvedor / Diretoria (`diretoria`) |
-| :--- | :---: | :---: | :---: |
-| **Tela de Acesso** | **Bloqueio Total (Tela de Login)** | Acesso liberado | Acesso liberado |
-| **Aba "Resultados"** | ❌ Não visualiza | ✅ **Visível** | ✅ **Visível** |
-| **Aba "Por financiador"** | ❌ Não visualiza | ✅ **Visível** | ✅ **Visível** |
-| **Botão "Atualizar base"** | ❌ Ocultado | ❌ **Ocultado** | ✅ **Visível e Executável** |
-| **Aba "Buscas salvas"** | ❌ Ocultada | ❌ **Ocultada** | ✅ **Visível** |
-| **Aba "Editais rastreados"** | ❌ Ocultada | ❌ **Ocultada** | ✅ **Visível** |
-| **Aba "Logs" (Coletores & Scraping)** | ❌ Ocultada | ❌ **Ocultada** | ✅ **Visível** |
-| **Aba "Logs" (Auditoria de Acessos)** | ❌ Ocultada | ❌ **Ocultada** | ✅ **Visível** |
+| Recurso / Funcionalidade | Usuário Não Autenticado | Usuário Padrão (`leitor`) | Diretoria / Superintendência | Desenvolvedor (`desenvolvedor`) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Tela de Acesso** | **Bloqueio Total (Tela de Login)** | Acesso liberado | Acesso liberado | Acesso liberado |
+| **Aba "Resultados"** | ❌ Não visualiza | ✅ **Visível** | ✅ **Visível** | ✅ **Visível** |
+| **Aba "Por financiador"** | ❌ Não visualiza | ✅ **Visível** | ✅ **Visível** | ✅ **Visível** |
+| **Botão "Atualizar base"** | ❌ Ocultado | ❌ **Ocultado** | ✅ **Visível e Executável** | ✅ **Visível e Executável** |
+| **Aba "Buscas salvas"** | ❌ Ocultada | ❌ **Ocultada** | ✅ **Visível** | ✅ **Visível** |
+| **Aba "Logs & Auditoria"** | ❌ Ocultada | ❌ **Ocultada** | ✅ **Visível** | ✅ **Visível** |
+| **Aba "Painel do Desenvolvedor"** | ❌ Ocultada | ❌ **Ocultada** | ❌ **Ocultada** | ✅ **Exclusivo (Altera cargos no Supabase)** |
 
 > **Sigilo e Segurança:** Nenhum edital, oportunidade ou dado é enviado pelo servidor Shiny enquanto o usuário não realizar o login com sucesso (`req(rv$user)`).
 
@@ -30,80 +29,27 @@ Com a **Opção 3**, você não precisa digitar e-mails em arquivos de configura
 1. Acesse o painel do seu projeto no [Supabase](https://supabase.com).
 2. No menu lateral esquerdo, clique no ícone **SQL Editor** (ou pressione a tecla de atalho correspondente).
 3. Clique em **"New query"**.
-4. Copie e cole o código SQL abaixo (também disponível em `sql/setup_supabase_perfis.sql`):
-
-```sql
--- 1. Cria a tabela pública de perfis vinculada à autenticação do Supabase
-create table if not exists public.perfis (
-  id uuid primary key references auth.users(id) on delete cascade,
-  email text not null,
-  cargo text not null default 'leitor',
-  criado_em timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
-comment on table public.perfis is 'Tabela de controle de acesso (RBAC) do Radar da Inovação';
-comment on column public.perfis.cargo is 'Permissão: "leitor" (padrão) ou "diretoria" (acesso irrestrito)';
-
--- 2. Habilita Row Level Security (RLS)
-alter table public.perfis enable row level security;
-
--- Política de leitura: usuários autenticados podem consultar os perfis
-drop policy if exists "Permitir leitura de perfis para autenticados" on public.perfis;
-create policy "Permitir leitura de perfis para autenticados"
-  on public.perfis
-  for select
-  to authenticated
-  using (true);
-
--- 3. Função e Gatilho (Trigger) para cadastrar automaticamente novos usuários como 'leitor'
-create or replace function public.handle_new_user()
-returns trigger as $$
-begin
-  insert into public.perfis (id, email, cargo)
-  values (new.id, new.email, 'leitor')
-  on conflict (id) do update set email = excluded.email;
-  return new;
-end;
-$$ language plpgsql security definer;
-
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute procedure public.handle_new_user();
-
--- 4. Sincroniza retroativamente os usuários que você JÁ CRIOU
-insert into public.perfis (id, email, cargo)
-select id, email, 'leitor'
-from auth.users
-on conflict (id) do nothing;
-
--- 5. Exibe os perfis cadastrados para conferência
-select id, email, cargo, criado_em from public.perfis order by criado_em desc;
-```
+4. Copie e cole o conteúdo completo de `sql/setup_supabase_perfis.sql` na query do SQL Editor. Esse script cria:
+   - `public.perfis` com gatilho automático para novos cadastros (`leitor`).
+   - `public.eh_desenvolvedor_radar()` e política RLS + gatilho `bloquear_alteracao_cargo_nao_dev()` impedindo que usuários comuns alterem o próprio cargo ou de terceiros via API.
+   - `public.perfis_audit_logs` para trilha imutável de auditoria das alterações de nível de acesso.
+   - RPCs `public.dev_listar_usuarios()` e `public.dev_atualizar_cargo_usuario(uuid, text)` usadas diretamente pela aba **Painel do Desenvolvedor**.
 
 5. Clique no botão verde **"Run"** (ou aperte `Ctrl + Enter`).
 6. A mensagem **"Success. No rows returned"** (ou a tabela com seus 2 usuários já cadastrados) será exibida.
 
 ---
 
-### Passo 2: Gerenciar Permissões no Supabase (Table Editor)
+### Passo 2: Gerenciar Permissões pelo Painel do Desenvolvedor (ou Table Editor)
 
-Agora todo o controle de quem é **Diretoria** ou **Leitor** é feito com 2 cliques:
+Após promover o primeiro desenvolvedor na tabela `public.perfis` (`cargo = 'desenvolvedor'`), todo o controle de acesso passa a ser feito diretamente na plataforma:
 
-1. No menu lateral esquerdo do Supabase, clique no ícone **Table Editor** (ícone em formato de tabela/planilha).
-2. Na lista de tabelas do esquema `public`, clique em **`perfis`**.
-3. Você verá todos os seus usuários listados em linhas, com as colunas:
-   - `id`
-   - `email`
-   - `cargo`
-   - `criado_em`
-4. Por padrão, todo novo usuário entra automaticamente como `leitor`.
-5. **Para transformar um usuário em Desenvolvedor / Diretoria:**
-   - Dê **dois cliques** sobre a palavra `leitor` na coluna `cargo` do usuário desejado.
-   - Digite `diretoria` (ou `dev`).
-   - Pressione **Enter** (ou clique fora da célula).
-6. Pronto! Da próxima vez que esse usuário fizer login no Radar da Inovação, ele terá acesso completo imediatamente.
-7. Se quiser voltar o usuário para leitor, basta dar dois cliques e trocar para `leitor`.
+1. Faça login no **Radar da Inovação** com uma conta que possua cargo `desenvolvedor`.
+2. Acesse a aba exclusiva **Painel do Desenvolvedor** no menu principal.
+3. Na sub-aba **Controle de Acessos**, utilize o seletor da coluna **Nível de acesso** de cada usuário para alternar entre `Leitor / Pesquisador`, `Diretoria`, `Superintendência` e `Desenvolvedor`.
+4. Todas as alterações são gravadas em `public.perfis` e auditadas em `public.perfis_audit_logs` (visível em **Auditoria de Permissões**). Por segurança, o desenvolvedor não pode remover o próprio acesso de desenvolvedor pelo painel.
+
+> **Alternativa via Supabase Studio:** caso precise promover o primeiro usuário manualmente, acesse **Table Editor -> `perfis`** no Supabase e defina `cargo = 'desenvolvedor'` (ou execute o `UPDATE` comentado ao final de `sql/setup_supabase_perfis.sql`).
 
 ---
 

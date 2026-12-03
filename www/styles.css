@@ -1189,3 +1189,161 @@ table.results-table-fixed td { vertical-align: middle; overflow-wrap: anywhere; 
 table.results-table-fixed td.dt-nowrap, table.results-table-fixed th.dt-nowrap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 table.results-table-fixed .score-wrap { min-width: 0; }
 table.results-table-fixed td.dt-actions { white-space: nowrap; overflow: visible; }
+
+/* ─── Painel do Desenvolvedor ─────────────────────────────────────────────── */
+.dev-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 900px) {
+  .dev-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dev-summary-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.dev-summary-card strong {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #004691;
+  line-height: 1.1;
+}
+
+.dev-summary-card span {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.dev-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.dev-toolbar .form-group {
+  margin-bottom: 0 !important;
+}
+
+.dev-toolbar-search {
+  flex: 1 1 260px;
+}
+
+.dev-toolbar-filter {
+  flex: 0 1 230px;
+}
+
+.dev-table-wrapper {
+  max-height: 540px;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.dev-users-table {
+  margin-bottom: 0 !important;
+  font-size: 0.85rem;
+}
+
+.dev-users-table thead th {
+  position: sticky;
+  top: 0;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-weight: 700;
+  border-bottom: 1px solid #cbd5e1;
+  z-index: 2;
+  padding: 0.7rem 0.85rem;
+}
+
+.dev-users-table tbody td {
+  padding: 0.7rem 0.85rem;
+  vertical-align: middle;
+}
+
+.dev-users-table tbody tr.dev-row-saving {
+  opacity: 0.65;
+}
+
+.dev-user-email {
+  font-weight: 600;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.dev-badge-self {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.dev-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.dev-role-badge.role-desenvolvedor {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.dev-role-badge.role-diretoria {
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
+}
+
+.dev-role-badge.role-superintendencia {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.dev-role-badge.role-leitor {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.dev-role-select {
+  min-width: 190px;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+}
+
+.dev-row-feedback {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: #004691;
+  font-weight: 600;
+}

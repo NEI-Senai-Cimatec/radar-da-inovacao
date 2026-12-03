@@ -632,47 +632,103 @@ ui <- bslib::page_sidebar(
                    "Controle e rastreabilidade de acessos: histórico de quem visualiza a plataforma, realiza buscas, abre editais e exporta dados."),
             DTOutput("user_access_logs_table")
           )
+        )
+      )
+    ),
+    bslib::nav_panel(
+      title = tags$span(tags$i(class = "fa fa-user-shield"), " Painel do Desenvolvedor"),
+      value = "painel_desenvolvedor",
+      bslib::card(
+        style = "background: linear-gradient(135deg, #004691 0%, #0f172a 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 15px;",
+        tags$div(
+          style = "display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;",
+          tags$div(
+            h3(style = "margin: 0; font-weight: 700; color: #ffffff;",
+               tags$i(class = "fa fa-user-shield", style = "margin-right: 8px;"), "Painel do Desenvolvedor"),
+            p(style = "margin: 5px 0 0 0; opacity: 0.9; font-size: 0.95rem;",
+              "Área exclusiva do perfil Desenvolvedor para controlar os níveis de acesso dos demais usuários no Supabase e acompanhar alterações.")
+          ),
+          tags$div(
+            style = "text-align: right;",
+            tags$span(class = "badge bg-warning text-dark", style = "font-size: 0.85rem; padding: 6px 12px; font-weight: 700;",
+                      tags$i(class = "fa fa-lock", style = "margin-right: 5px;"), "Exclusivo Desenvolvedor")
+          )
+        )
+      ),
+      bslib::navset_card_pill(
+        id = "dev_subtabs",
+        bslib::nav_panel(
+          "Controle de Acessos",
+          value = "dev_controle_acessos",
+          tags$div(
+            style = "padding: 0.5rem 0;",
+            uiOutput("dev_summary_cards_ui"),
+            tags$div(
+              class = "dev-toolbar",
+              tags$div(
+                class = "dev-toolbar-search",
+                textInput("dev_search_user", NULL, placeholder = "Buscar usuário por e-mail...")
+              ),
+              tags$div(
+                class = "dev-toolbar-filter",
+                selectInput(
+                  "dev_filter_role",
+                  NULL,
+                  choices = c(
+                    "Todos os níveis" = "todos",
+                    "Desenvolvedor" = "desenvolvedor",
+                    "Diretoria" = "diretoria",
+                    "Superintendência" = "superintendencia",
+                    "Leitor / Pesquisador" = "leitor"
+                  ),
+                  selected = "todos"
+                )
+              ),
+              actionButton("btn_dev_refresh_users", "Atualizar usuários", class = "btn-outline-primary", icon = icon("arrows-rotate"))
+            ),
+            uiOutput("dev_panel_status_ui"),
+            tags$div(
+              id = "dev_users_table_container",
+              class = "dev-table-wrapper",
+              uiOutput("dev_users_table_ui")
+            )
+          )
         ),
         bslib::nav_panel(
-          "Gestão de Permissões",
+          "Auditoria de Permissões",
+          value = "dev_auditoria_permissoes",
           tags$div(
-            style = "min-height: 420px; padding: 0.75rem 0; clear: both;",
+            style = "min-height: 360px; padding: 0.5rem 0;",
+            tags$div(
+              style = "display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.85rem; flex-wrap: wrap;",
+              tags$p(style = "color: #64748b; font-size: 0.85rem; margin: 0;",
+                     "Registro imutável no Supabase das alterações de cargo realizadas pelo Painel do Desenvolvedor."),
+              actionButton("btn_dev_refresh_audit", "Atualizar auditoria", class = "btn-outline-primary btn-sm", icon = icon("arrows-rotate"))
+            ),
+            DTOutput("dev_audit_logs_table")
+          )
+        ),
+        bslib::nav_panel(
+          "Fallback Local (SQLite)",
+          value = "dev_fallback_local",
+          tags$div(
+            style = "min-height: 360px; padding: 0.5rem 0;",
             bslib::layout_columns(
-              col_widths = c(5, 7),
+              col_widths = c(4, 8),
               bslib::card(
-                tags$h5(style = "color: #004691; font-weight: 700; margin-bottom: 0.75rem;", 
-                        tags$i(class = "fa fa-table-cells"), " Gestão no Supabase (Opção 3)"),
-                tags$p(style = "font-size: 0.85rem; color: #334155; margin-bottom: 0.75rem; line-height: 1.45;",
-                       "Os níveis de acesso são controlados na tabela ", tags$code("public.perfis"), " no Supabase:"),
-                tags$div(
-                  style = "background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.75rem; margin-bottom: 1rem; font-size: 0.8rem; color: #475569;",
-                  tags$ol(
-                    style = "padding-left: 1.25rem; margin-bottom: 0;",
-                    tags$li(tags$strong("Acesse o Supabase:"), " no menu lateral esquerdo, clique em ", tags$strong("Table Editor"), " (ícone de planilha)."),
-                    tags$li(tags$strong("Abra a tabela 'perfis':"), " você verá todos os usuários cadastrados."),
-                    tags$li(tags$strong("Altere o cargo:"), " dê dois cliques na célula da coluna ", tags$strong("cargo"), " e digite ", tags$code("diretoria"), ", ", tags$code("superintendencia"), ", ", tags$code("desenvolvedor"), " ou ", tags$code("leitor"), ". Os três primeiros têm acesso total."),
-                    tags$li(tags$strong("Pronto!"), " O usuário terá o novo nível aplicado imediatamente no próximo login.")
-                  )
-                ),
-                actionButton("btn_refresh_perm_table", "Recarregar Usuários do Supabase", class = "btn-outline-primary w-100 mb-3", icon = icon("arrows-rotate")),
-                tags$hr(style = "margin: 0.5rem 0 1rem 0;"),
-                tags$h6(style = "color: #475569; font-weight: 600; font-size: 0.85rem;", 
-                        tags$i(class = "fa fa-user-plus"), " Atribuição Local / Emergência"),
+                tags$h6(style = "color: #004691; font-weight: 700; margin-bottom: 0.5rem;",
+                        tags$i(class = "fa fa-database"), " Atribuição Local / Emergência"),
+                tags$p(style = "font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem;",
+                       "Fallback local em SQLite caso o Supabase não esteja conectado."),
                 textInput("perm_user_email", "E-mail institucional", placeholder = "exemplo@fieb.org.br"),
-                selectInput("perm_user_role", "Nível de acesso atribuído", 
-                            choices = c("Diretoria" = "diretoria", "Superintendência" = "superintendencia", "Desenvolvedores" = "desenvolvedor", "Leitor / Pesquisador" = "usuario"),
-                            selected = "diretoria"),
-                actionButton("btn_save_permission", "Salvar Permissão Local", class = "btn-sm btn-secondary w-100 mb-2", icon = icon("check"))
+                selectInput("perm_user_role", "Nível de acesso atribuído",
+                            choices = c("Diretoria" = "diretoria", "Superintendência" = "superintendencia", "Desenvolvedor" = "desenvolvedor", "Leitor / Pesquisador" = "leitor"),
+                            selected = "leitor"),
+                actionButton("btn_save_permission", "Salvar Permissão Local", class = "btn-sm btn-secondary w-100", icon = icon("check"))
               ),
               bslib::card(
-                tags$div(
-                  style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;",
-                  tags$h5(style = "color: #004691; font-weight: 700; margin: 0;", 
-                          tags$i(class = "fa fa-users-gear"), " Usuários e Níveis de Acesso"),
-                  tags$span(class = "badge bg-primary", "Sincronizado Supabase")
-                ),
-                tags$p(style = "font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem;",
-                       "Usuários sincronizados via Supabase Table Editor ou base local:"),
+                tags$h6(style = "color: #004691; font-weight: 700; margin-bottom: 0.75rem;",
+                        tags$i(class = "fa fa-list"), " Permissões Locais Configuradas"),
                 DTOutput("user_permissions_table")
               )
             )
@@ -770,6 +826,7 @@ server <- function(input, output, session) {
     access_token = NULL,
     refresh_token = NULL,
     is_dev_diretoria = FALSE,
+    is_developer = FALSE,
     login_error = NULL,
     signup_success = NULL,
     pending_recovery_token = NULL,
@@ -830,7 +887,8 @@ server <- function(input, output, session) {
   refresh_data()
 
   # Observador de controle de abas (RBAC):
-  # Abas 'Buscas salvas' e 'Logs & Auditoria' são exclusivas de Diretoria, Superintendência e Desenvolvedores
+  # Abas 'Buscas salvas' e 'Logs & Auditoria' são exclusivas de Diretoria, Superintendência e Desenvolvedores.
+  # Aba 'Painel do Desenvolvedor' é exclusiva do perfil 'desenvolvedor'.
   observe({
     if (!isTRUE(rv$is_dev_diretoria)) {
       bslib::nav_hide(id = "main_tabs", target = "buscas_salvas")
@@ -838,6 +896,12 @@ server <- function(input, output, session) {
     } else {
       bslib::nav_show(id = "main_tabs", target = "buscas_salvas")
       bslib::nav_show(id = "main_tabs", target = "logs_auditoria")
+    }
+
+    if (!isTRUE(rv$is_developer)) {
+      bslib::nav_hide(id = "main_tabs", target = "painel_desenvolvedor")
+    } else {
+      bslib::nav_show(id = "main_tabs", target = "painel_desenvolvedor")
     }
   })
 
@@ -862,6 +926,7 @@ server <- function(input, output, session) {
       rv$access_token <- auth_res$access_token
       rv$refresh_token <- auth_res$refresh_token
       rv$is_dev_diretoria <- isTRUE(auth_res$is_dev)
+      rv$is_developer <- isTRUE(auth_res$is_developer) || role_is_developer(rv$user$cargo)
       rv$login_error <- NULL
       rv$signup_success <- NULL
 
@@ -945,7 +1010,9 @@ server <- function(input, output, session) {
         rv$user <- signup_res$user
         rv$access_token <- signup_res$access_token
         rv$refresh_token <- signup_res$refresh_token
-        rv$is_dev_diretoria <- supabase_is_dev_or_diretoria(rv$user, access_token = rv$access_token, conn = conn)
+        rv$user$cargo <- supabase_resolve_role(rv$user, access_token = rv$access_token, conn = conn)
+        rv$is_dev_diretoria <- role_has_full_access(rv$user$cargo)
+        rv$is_developer <- role_is_developer(rv$user$cargo)
         rv$signup_success <- NULL
 
         user_payload <- list(
@@ -1268,6 +1335,7 @@ server <- function(input, output, session) {
       rv$access_token <- restored$access_token
       rv$refresh_token <- restored$refresh_token
       rv$is_dev_diretoria <- isTRUE(restored$is_dev)
+      rv$is_developer <- isTRUE(restored$is_developer) || role_is_developer(rv$user$cargo)
       rv$login_error <- NULL
       rv$signup_success <- NULL
       
@@ -1314,6 +1382,9 @@ server <- function(input, output, session) {
     rv$access_token <- NULL
     rv$refresh_token <- NULL
     rv$is_dev_diretoria <- FALSE
+    rv$is_developer <- FALSE
+    dev_users_state(list(users = normalize_supabase_profiles_df(NULL), rpc_available = TRUE, source = "init", message = NULL))
+    dev_panel_notice(NULL)
     rv$login_error <- NULL
     rv$signup_success <- NULL
     session$sendCustomMessage("clear_auth_session", list())
@@ -4010,42 +4081,410 @@ server <- function(input, output, session) {
     )
   }, server = FALSE)
 
+  # ─── Painel do Desenvolvedor (controle de acessos no Supabase) ──────────────
   perm_trigger <- reactiveVal(Sys.time())
+  dev_table_render_tick <- reactiveVal(0L)
+  dev_audit_refresh_nonce <- reactiveVal(0L)
+  dev_users_state <- reactiveVal(list(
+    users = normalize_supabase_profiles_df(NULL),
+    rpc_available = TRUE,
+    source = "init",
+    message = NULL
+  ))
+  dev_panel_notice <- reactiveVal(NULL)
 
-  observeEvent(input$btn_refresh_perm_table, {
-    perm_trigger(Sys.time())
-    showNotification("Lista de usuários atualizada com sucesso.", type = "message")
+  format_datetime_br_local <- function(x) {
+    dt <- parse_datetime_safe(x)
+    vapply(seq_along(dt), function(i) {
+      if (is.na(dt[[i]])) return("—")
+      local_dt <- tryCatch(lubridate::with_tz(dt[[i]], tzone = "America/Bahia"), error = function(e) dt[[i]])
+      format(local_dt, "%d/%m/%Y %H:%M")
+    }, character(1))
+  }
+
+  with_fresh_access_token <- function(fn) {
+    res <- fn(rv$access_token)
+    if (identical(res$status_code, 401L) && nzchar(as.character(rv$refresh_token %||% ""))) {
+      ref <- tryCatch(supabase_refresh_session(rv$refresh_token), error = function(e) list(success = FALSE))
+      if (isTRUE(ref$success) && nzchar(as.character(ref$access_token %||% ""))) {
+        rv$access_token <- ref$access_token
+        rv$refresh_token <- ref$refresh_token %||% rv$refresh_token
+        user_payload <- list(
+          id = as.character(rv$user$id %||% ""),
+          email = as.character(rv$user$email %||% ""),
+          cargo = as.character(rv$user$cargo %||% "leitor"),
+          role = as.character(rv$user$role %||% "authenticated")
+        )
+        session$sendCustomMessage("save_auth_session", list(
+          access_token = rv$access_token,
+          refresh_token = rv$refresh_token,
+          user = user_payload
+        ))
+        res <- fn(rv$access_token)
+      }
+    }
+    res
+  }
+
+  load_dev_users <- function(notify_success = FALSE) {
+    if (!isTRUE(rv$is_developer) || is.null(rv$user)) return(invisible(NULL))
+    res <- tryCatch(
+      with_fresh_access_token(function(tok) supabase_dev_list_users(access_token = tok)),
+      error = function(e) list(
+        success = FALSE,
+        users = normalize_supabase_profiles_df(NULL),
+        rpc_available = FALSE,
+        source = "error",
+        message = conditionMessage(e)
+      )
+    )
+    dev_users_state(res)
+    dev_table_render_tick(dev_table_render_tick() + 1L)
+    if (isTRUE(notify_success) && isTRUE(res$success)) {
+      showNotification("Lista de usuários atualizada com sucesso.", type = "message")
+    } else if (!isTRUE(res$success) && nzchar(res$message %||% "")) {
+      showNotification(res$message, type = "error", duration = 6)
+    }
+    invisible(res)
+  }
+
+  observeEvent(rv$is_developer, {
+    if (isTRUE(rv$is_developer)) {
+      dev_panel_notice(NULL)
+      load_dev_users()
+      dev_audit_refresh_nonce(dev_audit_refresh_nonce() + 1L)
+    }
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$main_tabs, {
+    if (identical(input$main_tabs, "painel_desenvolvedor") && isTRUE(rv$is_developer)) {
+      load_dev_users()
+      dev_audit_refresh_nonce(dev_audit_refresh_nonce() + 1L)
+    }
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$btn_dev_refresh_users, {
+    req(rv$user)
+    if (!isTRUE(rv$is_developer)) return()
+    dev_panel_notice(NULL)
+    load_dev_users(notify_success = TRUE)
   })
+
+  observeEvent(input$btn_dev_refresh_audit, {
+    req(rv$user)
+    if (!isTRUE(rv$is_developer)) return()
+    dev_audit_refresh_nonce(dev_audit_refresh_nonce() + 1L)
+    showNotification("Auditoria de permissões atualizada.", type = "message")
+  })
+
+  observeEvent(input$dev_change_user_role, {
+    req(rv$user)
+    if (!isTRUE(rv$is_developer)) {
+      showNotification("Acesso restrito ao perfil Desenvolvedor.", type = "error")
+      return()
+    }
+
+    payload <- input$dev_change_user_role
+    target_id <- trimws(as.character(payload$user_id %||% ""))
+    new_cargo <- canonical_role(payload$cargo %||% "")
+    self_id <- trimws(as.character(rv$user$id %||% ""))
+
+    if (!nzchar(target_id) || !nzchar(new_cargo)) {
+      dev_table_render_tick(dev_table_render_tick() + 1L)
+      return()
+    }
+
+    if (nzchar(self_id) && identical(target_id, self_id) && !identical(new_cargo, "desenvolvedor")) {
+      msg <- "Você não pode remover seu próprio acesso de desenvolvedor."
+      dev_panel_notice(list(type = "warning", text = msg))
+      showNotification(msg, type = "warning", duration = 6)
+      dev_table_render_tick(dev_table_render_tick() + 1L)
+      return()
+    }
+
+    users_df <- dev_users_state()$users
+    idx <- which(users_df$id == target_id)
+    target_email <- if (length(idx) > 0) users_df$email[[idx[[1]]]] else target_id
+
+    res <- with_fresh_access_token(function(tok) {
+      supabase_dev_update_user_role(access_token = tok, target_user_id = target_id, new_cargo = new_cargo)
+    })
+
+    if (isTRUE(res$success)) {
+      role_lbl <- switch(
+        res$cargo,
+        desenvolvedor = "Desenvolvedor",
+        diretoria = "Diretoria",
+        superintendencia = "Superintendência",
+        leitor = "Leitor / Pesquisador",
+        role_display_name(res$cargo)
+      )
+      log_user_access(
+        conn,
+        rv$user,
+        action = "ALTERAR_PERMISSAO_SUPABASE",
+        details = sprintf("Alterou '%s' (%s) para '%s'", target_email, target_id, res$cargo)
+      )
+      msg <- sprintf("Nível de acesso de %s atualizado para %s.", target_email, role_lbl)
+      dev_panel_notice(list(type = "success", text = msg))
+      showNotification(msg, type = "message")
+      load_dev_users()
+      dev_audit_refresh_nonce(dev_audit_refresh_nonce() + 1L)
+    } else {
+      err_txt <- res$message %||% "Não foi possível atualizar o nível de acesso."
+      dev_panel_notice(list(type = "danger", text = err_txt))
+      showNotification(err_txt, type = "error", duration = 8)
+      dev_table_render_tick(dev_table_render_tick() + 1L)
+    }
+  })
+
+  output$dev_summary_cards_ui <- renderUI({
+    req(rv$user)
+    req(isTRUE(rv$is_developer))
+    df <- dev_users_state()$users
+    cargos <- vapply(df$cargo, canonical_role, character(1))
+    total <- nrow(df)
+    n_dev <- sum(cargos == "desenvolvedor")
+    n_dir_sup <- sum(cargos %in% c("diretoria", "superintendencia"))
+    n_leitor <- sum(cargos == "leitor" | !nzchar(cargos))
+
+    tags$div(
+      class = "dev-summary-grid",
+      tags$div(class = "dev-summary-card", tags$strong(total), tags$span("Usuários cadastrados")),
+      tags$div(class = "dev-summary-card", tags$strong(n_dev), tags$span("Desenvolvedores")),
+      tags$div(class = "dev-summary-card", tags$strong(n_dir_sup), tags$span("Diretoria / Superintendência")),
+      tags$div(class = "dev-summary-card", tags$strong(n_leitor), tags$span("Leitores / Pesquisadores"))
+    )
+  })
+
+  output$dev_panel_status_ui <- renderUI({
+    req(rv$user)
+    req(isTRUE(rv$is_developer))
+    state <- dev_users_state()
+    notice <- dev_panel_notice()
+
+    alerts <- list()
+    if (!isTRUE(state$success) && nzchar(state$message %||% "")) {
+      alerts <- c(alerts, list(tags$div(
+        class = "alert alert-danger py-2 px-3 mb-2",
+        style = "font-size: 0.85rem;",
+        tags$i(class = "fa fa-circle-exclamation", style = "margin-right: 6px;"),
+        state$message
+      )))
+    } else if (!isTRUE(state$rpc_available) && nzchar(state$message %||% "")) {
+      alerts <- c(alerts, list(tags$div(
+        class = "alert alert-warning py-2 px-3 mb-2",
+        style = "font-size: 0.85rem;",
+        tags$i(class = "fa fa-triangle-exclamation", style = "margin-right: 6px;"),
+        state$message
+      )))
+    }
+
+    if (!is.null(notice) && nzchar(notice$text %||% "")) {
+      cls <- switch(notice$type %||% "info",
+                    success = "alert alert-success py-2 px-3 mb-2",
+                    warning = "alert alert-warning py-2 px-3 mb-2",
+                    danger = "alert alert-danger py-2 px-3 mb-2",
+                    "alert alert-info py-2 px-3 mb-2")
+      ico <- switch(notice$type %||% "info",
+                    success = "fa fa-circle-check",
+                    warning = "fa fa-triangle-exclamation",
+                    danger = "fa fa-circle-exclamation",
+                    "fa fa-circle-info")
+      alerts <- c(alerts, list(tags$div(
+        class = cls,
+        style = "font-size: 0.85rem;",
+        tags$i(class = ico, style = "margin-right: 6px;"),
+        notice$text
+      )))
+    }
+
+    if (length(alerts) == 0) return(NULL)
+    tagList(alerts)
+  })
+
+  output$dev_users_table_ui <- renderUI({
+    req(rv$user)
+    req(isTRUE(rv$is_developer))
+    dev_table_render_tick()
+
+    df <- dev_users_state()$users
+    if (!is.data.frame(df) || nrow(df) == 0) {
+      return(tags$div(
+        style = "padding: 2rem; text-align: center; color: #64748b; font-size: 0.9rem;",
+        "Nenhum usuário encontrado no Supabase."
+      ))
+    }
+
+    search_term <- tolower(trimws(input$dev_search_user %||% ""))
+    filter_role <- input$dev_filter_role %||% "todos"
+
+    df$canonical <- vapply(df$cargo, function(cg) {
+      r <- canonical_role(cg)
+      if (nzchar(r)) r else "leitor"
+    }, character(1))
+
+    if (nzchar(search_term)) {
+      df <- df[grepl(search_term, tolower(df$email %||% ""), fixed = TRUE), , drop = FALSE]
+    }
+    if (!identical(filter_role, "todos")) {
+      df <- df[df$canonical == filter_role, , drop = FALSE]
+    }
+
+    if (nrow(df) == 0) {
+      return(tags$div(
+        style = "padding: 2rem; text-align: center; color: #64748b; font-size: 0.9rem;",
+        "Nenhum usuário corresponde aos filtros aplicados."
+      ))
+    }
+
+    self_id <- trimws(as.character(rv$user$id %||% ""))
+    self_email <- tolower(trimws(as.character(rv$user$email %||% "")))
+    cad_fmt <- format_datetime_br_local(df$criado_em)
+    ult_fmt <- format_datetime_br_local(df$ultimo_acesso_em)
+
+    role_options <- list(
+      list(value = "leitor", label = "Leitor / Pesquisador"),
+      list(value = "diretoria", label = "Diretoria"),
+      list(value = "superintendencia", label = "Superintendência"),
+      list(value = "desenvolvedor", label = "Desenvolvedor")
+    )
+
+    rows <- lapply(seq_len(nrow(df)), function(i) {
+      uid <- as.character(df$id[[i]] %||% "")
+      uemail <- as.character(df$email[[i]] %||% "")
+      ucargo <- df$canonical[[i]]
+      is_self <- (nzchar(self_id) && identical(uid, self_id)) ||
+        (nzchar(self_email) && identical(tolower(trimws(uemail)), self_email))
+
+      badge_label <- switch(
+        ucargo,
+        desenvolvedor = "Desenvolvedor",
+        diretoria = "Diretoria",
+        superintendencia = "Superintendência",
+        leitor = "Leitor / Pesquisador",
+        "Leitor / Pesquisador"
+      )
+      scope_desc <- switch(
+        ucargo,
+        desenvolvedor = "Acesso total + Painel do Desenvolvedor",
+        diretoria = "Acesso total (sem Painel Dev)",
+        superintendencia = "Acesso total (sem Painel Dev)",
+        leitor = "Visualização e busca de editais",
+        "Visualização e busca de editais"
+      )
+
+      opt_tags <- lapply(role_options, function(opt) {
+        if (identical(opt$value, ucargo)) {
+          tags$option(value = opt$value, selected = "selected", opt$label)
+        } else {
+          tags$option(value = opt$value, opt$label)
+        }
+      })
+
+      select_attrs <- list(
+        class = "form-select form-select-sm dev-role-select",
+        `data-user-id` = uid,
+        `data-current-role` = ucargo,
+        `aria-label` = paste("Nível de acesso de", uemail)
+      )
+      if (is_self || !nzchar(uid)) {
+        select_attrs$disabled <- "disabled"
+        select_attrs$title <- if (is_self) {
+          "Você não pode alterar seu próprio acesso de desenvolvedor"
+        } else {
+          "Usuário sem ID válido no Supabase"
+        }
+      }
+
+      tags$tr(
+        tags$td(
+          tags$div(
+            class = "dev-user-email",
+            uemail,
+            if (is_self) tags$span(class = "dev-badge-self", "Você")
+          ),
+          tags$div(style = "font-size: 0.72rem; color: #94a3b8;", uid)
+        ),
+        tags$td(
+          tags$div(style = "font-size: 0.78rem; color: #334155;", paste("Cad.:", cad_fmt[[i]])),
+          tags$div(style = "font-size: 0.75rem; color: #64748b;", paste("Últ.:", ult_fmt[[i]]))
+        ),
+        tags$td(
+          tags$span(class = sprintf("dev-role-badge role-%s", ucargo), badge_label),
+          tags$div(style = "font-size: 0.74rem; color: #64748b; margin-top: 4px;", scope_desc)
+        ),
+        tags$td(
+          do.call(tags$select, c(select_attrs, opt_tags)),
+          tags$span(class = "dev-row-feedback", `aria-live` = "polite")
+        )
+      )
+    })
+
+    tags$table(
+      class = "table table-hover align-middle dev-users-table",
+      tags$thead(
+        tags$tr(
+          tags$th("Usuário"),
+          tags$th("Datas"),
+          tags$th("Perfil & Escopo"),
+          tags$th("Nível de acesso")
+        )
+      ),
+      tags$tbody(rows)
+    )
+  })
+
+  output$dev_audit_logs_table <- renderDT({
+    req(rv$user)
+    req(isTRUE(rv$is_developer))
+    dev_audit_refresh_nonce()
+
+    audit_df <- tryCatch(
+      supabase_dev_list_audit_logs(access_token = rv$access_token, limit = 100),
+      error = function(e) tibble::tibble()
+    )
+
+    if (!is.data.frame(audit_df) || nrow(audit_df) == 0) {
+      shown <- tibble::tibble(
+        `Data/Hora` = character(),
+        `Alterado por` = character(),
+        `Usuário alvo` = character(),
+        `Cargo anterior` = character(),
+        `Cargo novo` = character()
+      )
+    } else {
+      shown <- audit_df |>
+        dplyr::transmute(
+          `Data/Hora` = format_datetime_br_local(criado_em),
+          `Alterado por` = dplyr::coalesce(as.character(ator_email), "—"),
+          `Usuário alvo` = dplyr::coalesce(as.character(alvo_email), "—"),
+          `Cargo anterior` = ifelse(
+            is.na(cargo_anterior) | !nzchar(trimws(as.character(cargo_anterior))),
+            "—",
+            vapply(cargo_anterior, role_display_name, character(1))
+          ),
+          `Cargo novo` = vapply(cargo_novo, role_display_name, character(1))
+        )
+    }
+
+    DT::datatable(
+      shown,
+      rownames = FALSE,
+      options = list(
+        pageLength = 12,
+        scrollX = TRUE,
+        language = list(emptyTable = "Nenhuma alteração de permissão registrada no Supabase.")
+      )
+    )
+  }, server = FALSE)
 
   output$user_permissions_table <- renderDT({
     req(rv$user)
-    req(isTRUE(rv$is_dev_diretoria))
+    req(isTRUE(rv$is_developer))
     perm_trigger()
     
-    # 1. Tenta buscar em tempo real os perfis cadastrados no Supabase (Opção 3)
-    sb_profiles <- tryCatch({
-      supabase_get_all_profiles(access_token = rv$access_token)
-    }, error = function(e) tibble::tibble())
-    
-    if (nrow(sb_profiles) > 0) {
-      shown <- sb_profiles |>
-        dplyr::transmute(
-          `E-mail` = email,
-          `Cargo (Supabase)` = cargo,
-          `Acesso no Radar` = vapply(cargo, function(cg) {
-            if (role_has_full_access(cg)) sprintf("%s (Acesso Total)", role_display_name(cg)) else "Leitor (Editais apenas)"
-          }, character(1)),
-          `Origem` = "Supabase (Table Editor)",
-          `Cadastrado em` = format(parse_datetime_safe(criado_em), "%d/%m/%Y %H:%M")
-        )
-      return(DT::datatable(
-        shown,
-        rownames = FALSE,
-        options = list(pageLength = 10, scrollX = TRUE, language = list(emptyTable = "Nenhum usuário cadastrado no Supabase."))
-      ))
-    }
-    
-    # Fallback: banco SQLite local
+    # Fallback local em SQLite (tabela user_permissions)
     df <- get_user_permissions(conn)
     if (nrow(df) == 0) {
       shown <- tibble::tibble(
@@ -4058,7 +4497,10 @@ server <- function(input, output, session) {
       shown <- df |>
         dplyr::mutate(
           `Ação` = vapply(email, function(em) {
-            sprintf("<button class='btn btn-sm btn-outline-danger' style='padding: 2px 8px; font-size: 0.72rem;' onclick=\"Shiny.setInputValue('btn_remove_perm_email', '%s', {priority: 'event'})\"><i class='fa fa-trash'></i> Remover</button>", em)
+            sprintf(
+              "<button type='button' class='btn btn-sm btn-outline-danger btn-remove-local-perm' style='padding: 2px 8px; font-size: 0.72rem;' data-perm-email='%s'><i class='fa fa-trash'></i> Remover</button>",
+              htmltools::htmlEscape(em, attribute = TRUE)
+            )
           }, character(1))
         ) |>
         dplyr::transmute(
@@ -4072,39 +4514,43 @@ server <- function(input, output, session) {
       shown, 
       escape = FALSE, 
       rownames = FALSE, 
-      options = list(pageLength = 8, scrollX = TRUE, language = list(emptyTable = "Nenhuma permissão configurada."))
+      options = list(pageLength = 8, scrollX = TRUE, language = list(emptyTable = "Nenhuma permissão local configurada."))
     )
   }, server = FALSE)
 
   observeEvent(input$btn_save_permission, {
     req(rv$user)
-    if (!isTRUE(rv$is_dev_diretoria)) return()
+    if (!isTRUE(rv$is_developer)) return()
     em <- trimws(input$perm_user_email %||% "")
-    role <- input$perm_user_role %||% "usuario"
+    role <- input$perm_user_role %||% "leitor"
     if (!nzchar(em)) {
       showNotification("Por favor, informe o e-mail do usuário.", type = "warning")
       return()
     }
     set_user_permission(conn, em, role)
-    log_user_access(conn, rv$user, action = "ALTERAR_PERMISSAO", details = sprintf("Definiu '%s' como '%s'", em, role))
-    showNotification(sprintf("Permissão de '%s' atualizada para '%s' com sucesso.", em, role), type = "message")
+    log_user_access(conn, rv$user, action = "ALTERAR_PERMISSAO", details = sprintf("Definiu '%s' como '%s' (local)", em, role))
+    showNotification(sprintf("Permissão local de '%s' atualizada para '%s' com sucesso.", em, role), type = "message")
     updateTextInput(session, "perm_user_email", value = "")
     perm_trigger(Sys.time())
   })
 
   observeEvent(input$btn_remove_perm_email, {
     req(rv$user)
-    if (!isTRUE(rv$is_dev_diretoria)) return()
+    if (!isTRUE(rv$is_developer)) return()
     em <- input$btn_remove_perm_email
     req(em)
     remove_user_permission(conn, em)
-    log_user_access(conn, rv$user, action = "REMOVER_PERMISSAO", details = sprintf("Removeu permissão de '%s'", em))
-    showNotification(sprintf("Permissão específica de '%s' removida.", em), type = "message")
+    log_user_access(conn, rv$user, action = "REMOVER_PERMISSAO", details = sprintf("Removeu permissão local de '%s'", em))
+    showNotification(sprintf("Permissão local de '%s' removida.", em), type = "message")
     perm_trigger(Sys.time())
   })
 
   # Otimização de performance: suspende saídas pesadas em abas ocultas até serem ativadas pelo usuário
   try({
+    outputOptions(output, "dev_summary_cards_ui", suspendWhenHidden = TRUE)
+    outputOptions(output, "dev_panel_status_ui", suspendWhenHidden = TRUE)
+    outputOptions(output, "dev_users_table_ui", suspendWhenHidden = TRUE)
+    outputOptions(output, "dev_audit_logs_table", suspendWhenHidden = TRUE)
     outputOptions(output, "user_permissions_table", suspendWhenHidden = TRUE)
     outputOptions(output, "user_access_logs_table", suspendWhenHidden = TRUE)
     outputOptions(output, "logs_table", suspendWhenHidden = TRUE)
