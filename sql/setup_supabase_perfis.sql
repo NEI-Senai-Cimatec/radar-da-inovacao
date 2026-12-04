@@ -268,10 +268,10 @@ select id, email, 'leitor'
 from auth.users
 on conflict (id) do nothing;
 
--- 5. Confirmação do resultado: exibe os perfis cadastrados
-select id, email, cargo, criado_em, atualizado_em from public.perfis order by criado_em desc;
+-- 5. Promove o usuário desenvolvedor inicial pelo e-mail cadastrado
+update public.perfis
+set cargo = 'desenvolvedor'
+where lower(email) = lower('felipe.dourado@fbter.org.br');
 
--- 6. (Opcional) Promover o primeiro Desenvolvedor pelo e-mail cadastrado:
--- update public.perfis
--- set cargo = 'desenvolvedor'
--- where lower(email) = lower('seu.email@fieb.org.br');
+-- 6. Confirmação do resultado: exibe os perfis cadastrados
+select id, email, cargo, criado_em, atualizado_em from public.perfis order by criado_em desc;
