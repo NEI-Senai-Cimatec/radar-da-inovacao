@@ -21777,3 +21777,395 @@
 [2026-12-07 01:23:09] [INFO] [pncp_gov] vazio: 0 registros apos a validacao (coletor sem contrato de diagnostico).
 [2026-12-07 01:23:11] [WARN] Exportação XLSX gerada com truncamento de textos acima de 32.000 caracteres.
 [2026-12-07 01:23:11] [INFO] Fim da coleta oficial. 44 fontes processadas. 158 registros adicionados nesta rodada. 545 registros na base.
+[2026-12-08 06:28:00] [INFO] Início da coleta oficial.
+[2026-12-08 06:28:00] [INFO] Iniciando coleta DOE Genesis Mission.
+[2026-12-08 06:28:01] [INFO] Iniciando coleta NSF NQNI (nsf26-505).
+[2026-12-08 06:28:01] [INFO] Coletando FAPESB via categoria (ano=2026, status=Abertos)...
+[2026-12-08 06:28:03] [INFO] NSF NQNI: 1 registros finais.
+[2026-12-08 06:28:03] [INFO] Iniciando coleta Horizon Europe via API REST...
+[2026-12-08 06:28:03] [INFO] Buscando termo: HORIZON-EIC-2026-PRIZE
+[2026-12-08 06:28:04] [INFO] Termo 'HORIZON-EIC-2026-PRIZE': 100 resultados brutos
+[2026-12-08 06:28:04] [INFO] Termo 'HORIZON-EIC-2026-PRIZE': 4 itens HEU acumulados (brutos)
+[2026-12-08 06:28:05] [INFO] Buscando termo: HORIZON-EIC-2026-ACCELERATOR
+[2026-12-08 06:28:05] [INFO] Termo 'HORIZON-EIC-2026-ACCELERATOR': 100 resultados brutos
+[2026-12-08 06:28:05] [INFO] Termo 'HORIZON-EIC-2026-ACCELERATOR': 12 itens HEU acumulados (brutos)
+[2026-12-08 06:28:06] [INFO] Buscando termo: HORIZON-EIC-2026-PATHFINDER
+[2026-12-08 06:28:06] [INFO] Termo 'HORIZON-EIC-2026-PATHFINDER': 100 resultados brutos
+[2026-12-08 06:28:06] [INFO] Termo 'HORIZON-EIC-2026-PATHFINDER': 19 itens HEU acumulados (brutos)
+[2026-12-08 06:28:07] [INFO] Buscando termo: HORIZON-MSCA-2026-PF
+[2026-12-08 06:28:09] [INFO] Termo 'HORIZON-MSCA-2026-PF': 100 resultados brutos
+[2026-12-08 06:28:09] [INFO] Termo 'HORIZON-MSCA-2026-PF': 55 itens HEU acumulados (brutos)
+[2026-12-08 06:28:09] [INFO] Buscando termo: HORIZON-MSCA-2026-DN
+[2026-12-08 06:28:10] [INFO] Termo 'HORIZON-MSCA-2026-DN': 100 resultados brutos
+[2026-12-08 06:28:10] [INFO] Termo 'HORIZON-MSCA-2026-DN': 65 itens HEU acumulados (brutos)
+[2026-12-08 06:28:10] [INFO] Buscando termo: HORIZON-MSCA-2026-POSTDOC
+[2026-12-08 06:28:11] [INFO] Termo 'HORIZON-MSCA-2026-POSTDOC': 100 resultados brutos
+[2026-12-08 06:28:11] [INFO] Termo 'HORIZON-MSCA-2026-POSTDOC': 70 itens HEU acumulados (brutos)
+[2026-12-08 06:28:11] [INFO] Buscando termo: HORIZON-MSCA-2026-DOCTORAL
+[2026-12-08 06:28:12] [INFO] Termo 'HORIZON-MSCA-2026-DOCTORAL': 100 resultados brutos
+[2026-12-08 06:28:12] [INFO] Termo 'HORIZON-MSCA-2026-DOCTORAL': 73 itens HEU acumulados (brutos)
+[2026-12-08 06:28:12] [INFO] Buscando termo: HORIZON-WIDERA-ERC-POC
+[2026-12-08 06:28:15] [INFO] Termo 'HORIZON-WIDERA-ERC-POC': 100 resultados brutos
+[2026-12-08 06:28:15] [INFO] Termo 'HORIZON-WIDERA-ERC-POC': 98 itens HEU acumulados (brutos)
+[2026-12-08 06:28:16] [INFO] Buscando termo: HORIZON-WIDERA-ERC-ADG
+[2026-12-08 06:28:17] [INFO] Termo 'HORIZON-WIDERA-ERC-ADG': 100 resultados brutos
+[2026-12-08 06:28:17] [INFO] Termo 'HORIZON-WIDERA-ERC-ADG': 109 itens HEU acumulados (brutos)
+[2026-12-08 06:28:17] [INFO] Buscando termo: HORIZON-WIDERA-TWINNING
+[2026-12-08 06:28:18] [INFO] Termo 'HORIZON-WIDERA-TWINNING': 100 resultados brutos
+[2026-12-08 06:28:18] [INFO] Termo 'HORIZON-WIDERA-TWINNING': 136 itens HEU acumulados (brutos)
+[2026-12-08 06:28:18] [INFO] Buscando termo: HORIZON-WIDERA-2026-NCP
+[2026-12-08 06:28:19] [INFO] Termo 'HORIZON-WIDERA-2026-NCP': 100 resultados brutos
+[2026-12-08 06:28:19] [INFO] Termo 'HORIZON-WIDERA-2026-NCP': 158 itens HEU acumulados (brutos)
+[2026-12-08 06:28:19] [INFO] Buscando termo: HORIZON-WIDERA-2026-COFUND
+[2026-12-08 06:28:20] [INFO] Termo 'HORIZON-WIDERA-2026-COFUND': 100 resultados brutos
+[2026-12-08 06:28:20] [INFO] Termo 'HORIZON-WIDERA-2026-COFUND': 185 itens HEU acumulados (brutos)
+[2026-12-08 06:28:20] [INFO] Buscando termo: HORIZON-CL3-2026
+[2026-12-08 06:28:21] [INFO] Termo 'HORIZON-CL3-2026': 100 resultados brutos
+[2026-12-08 06:28:21] [INFO] Termo 'HORIZON-CL3-2026': 256 itens HEU acumulados (brutos)
+[2026-12-08 06:28:21] [INFO] Buscando termo: HORIZON-CL5-2026
+[2026-12-08 06:28:22] [INFO] Termo 'HORIZON-CL5-2026': 100 resultados brutos
+[2026-12-08 06:28:22] [INFO] Termo 'HORIZON-CL5-2026': 314 itens HEU acumulados (brutos)
+[2026-12-08 06:28:22] [INFO] Buscando termo: HORIZON-CL2-2026
+[2026-12-08 06:28:22] [WARN] Falha ao baixar PDF https://www.energy.gov/sites/default/files/2023-07/DOE Public Access Plan 2023 - Final.pdf
+[2026-12-08 06:28:22] [INFO] Termo 'HORIZON-CL2-2026': 100 resultados brutos
+[2026-12-08 06:28:22] [INFO] Termo 'HORIZON-CL2-2026': 367 itens HEU acumulados (brutos)
+[2026-12-08 06:28:23] [INFO] Buscando termo: HORIZON-CL4-2026-HUMAN
+[2026-12-08 06:28:23] [INFO] Termo 'HORIZON-CL4-2026-HUMAN': 100 resultados brutos
+[2026-12-08 06:28:23] [INFO] Termo 'HORIZON-CL4-2026-HUMAN': 445 itens HEU acumulados (brutos)
+[2026-12-08 06:28:24] [INFO] Buscando termo: HORIZON-CL5-2026-ENERGY
+[2026-12-08 06:28:24] [INFO] Termo 'HORIZON-CL5-2026-ENERGY': 100 resultados brutos
+[2026-12-08 06:28:24] [INFO] Termo 'HORIZON-CL5-2026-ENERGY': 479 itens HEU acumulados (brutos)
+[2026-12-08 06:28:25] [INFO] Buscando termo: HORIZON-CL5-2026-CLIMATE
+[2026-12-08 06:28:25] [INFO] Termo 'HORIZON-CL5-2026-CLIMATE': 100 resultados brutos
+[2026-12-08 06:28:25] [INFO] Termo 'HORIZON-CL5-2026-CLIMATE': 532 itens HEU acumulados (brutos)
+[2026-12-08 06:28:25] [INFO] Deduplicando 532 itens brutos...
+[2026-12-08 06:28:25] [INFO] Substituído 'HORIZON-CL4-2026-04' por versão em inglês
+[2026-12-08 06:28:25] [INFO] Após deduplicação: 59 itens únicos
+[2026-12-08 06:28:25] [INFO] Total de itens HEU coletados: 59
+[2026-12-08 06:28:25] [WARN] 55 registro(s) HEU sem data_limite. Tentando fallback CORDIS API...
+[2026-12-08 06:28:27] [INFO] HEU: 59 registros finais coletados
+[2026-12-08 06:28:27] [INFO] Retornando lista com 35 registros
+[2026-12-08 06:28:28] [INFO] Iniciando coleta ERC via API REST...
+[2026-12-08 06:28:28] [INFO] Buscando termo: ERC AdG 2026
+[2026-12-08 06:28:29] [WARN] Falha ao baixar PDF https://www.whitehouse.gov/wp-content/uploads/legacy_drupal_files/omb/assets/OMB/fedreg/reproducible2.pdf
+[2026-12-08 06:28:30] [INFO] Termo 'ERC AdG 2026': 100 resultados brutos
+[2026-12-08 06:28:30] [INFO] Termo 'ERC AdG 2026': 0 itens ERC acumulados (brutos)
+[2026-12-08 06:28:30] [INFO] Buscando termo: ERC PoC 2026
+[2026-12-08 06:28:31] [INFO] Iniciando coleta UNDP Brasil via componente externo...
+[2026-12-08 06:28:32] [INFO] Buscando componente de dados...
+[2026-12-08 06:28:32] [INFO] Parseando JSON do componente JavaScript...
+[2026-12-08 06:28:32] [INFO] Componente retornou 10 registros.
+[2026-12-08 06:28:33] [INFO] Detalhe parseado com sucesso.
+[2026-12-08 06:28:34] [INFO] Termo 'ERC PoC 2026': 100 resultados brutos
+[2026-12-08 06:28:34] [INFO] Termo 'ERC PoC 2026': 10 itens ERC acumulados (brutos)
+[2026-12-08 06:28:35] [INFO] Deduplicando 10 itens brutos...
+[2026-12-08 06:28:35] [INFO] Após deduplicação: 1 itens únicos
+[2026-12-08 06:28:35] [INFO] Total de itens ERC coletados: 1
+[2026-12-08 06:28:35] [INFO] ERC: 1 registros finais coletados
+[2026-12-08 06:28:35] [INFO] Iniciando coleta EMBRAPII (embrapii.org.br/transparencia/).
+[2026-12-08 06:28:36] [INFO] Encontradas 32 chamadas unicas na pagina de transparencia.
+[2026-12-08 06:28:36] [INFO] Detalhe parseado com sucesso (primeira chamada).
+[2026-12-08 06:28:37] [INFO] Progresso: 5/10 registros processados.
+[2026-12-08 06:28:39] [INFO] Progresso: 10/10 registros processados.
+[2026-12-08 06:28:39] [INFO] UNDP: 10 registros finais coletados.
+[2026-12-08 06:28:39] [INFO] Iniciando coleta DAAD Brasil (híbrido JSON + scraping).
+[2026-12-08 06:28:39] [INFO] Fase 1: Baixando catálogo global DAAD (scholarships.js).
+[2026-12-08 06:28:40] [INFO] scholarships.js baixado: 667527 caracteres.
+[2026-12-08 06:28:40] [INFO] Catálogo global: 80 bolsas Brasil extraídas de 162 totais.
+[2026-12-08 06:28:40] [INFO] Fase 2: Fazendo scraping do listing DAAD Brasil.
+[2026-12-08 06:28:41] [INFO] Progresso: 10/32 chamadas processadas.
+[2026-12-08 06:28:42] [INFO] Página 1: 5 itens extraídos (total: 5).
+[2026-12-08 06:28:42] [WARN] Falha ao requisitar https://www.fapesb.ba.gov.br/category/edital/ apos tentar todos os metodos (httr2, Playwright, Chromote Stealth)
+[2026-12-08 06:28:42] [ERROR] FAPESB: falha ao buscar pagina de categoria
+[2026-12-08 06:28:42] [ERROR] Falha ao buscar pagina de categoria FAPESB
+[2026-12-08 06:28:43] [INFO] Iniciando coleta EU Quantum Technologies via API REST...
+[2026-12-08 06:28:43] [INFO] Buscando termo: 'HORIZON-JU-EUROHPC-2026'
+[2026-12-08 06:28:44] [INFO] Página 2: 5 itens extraídos (total: 10).
+[2026-12-08 06:28:44] [INFO] Termo 'HORIZON-JU-EUROHPC-2026': 100 resultados brutos
+[2026-12-08 06:28:44] [INFO] Termo 'HORIZON-JU-EUROHPC-2026': 30 itens HEU quantum acumulados
+[2026-12-08 06:28:44] [INFO] Buscando termo: 'HORIZON-JU-SNS-2022'
+[2026-12-08 06:28:45] [INFO] Termo 'HORIZON-JU-SNS-2022': 100 resultados brutos
+[2026-12-08 06:28:45] [INFO] Termo 'HORIZON-JU-SNS-2022': 46 itens HEU quantum acumulados
+[2026-12-08 06:28:45] [INFO] DOE Genesis: 4 registros finais.
+[2026-12-08 06:28:45] [INFO] Iniciando coleta Alexander von Humboldt Foundation.
+[2026-12-08 06:28:45] [INFO] Buscando fellowships...
+[2026-12-08 06:28:45] [INFO] Página 3: 5 itens extraídos (total: 15).
+[2026-12-08 06:28:45] [INFO] Buscando termo: 'HORIZON-CL4-2026-HUMAN'
+[2026-12-08 06:28:46] [INFO] Termo 'HORIZON-CL4-2026-HUMAN': 100 resultados brutos
+[2026-12-08 06:28:46] [INFO] Termo 'HORIZON-CL4-2026-HUMAN': 124 itens HEU quantum acumulados
+[2026-12-08 06:28:46] [INFO] Filter 'schollarships': 10 programas encontrados.
+[2026-12-08 06:28:46] [INFO] Buscando termo: 'quantum'
+[2026-12-08 06:28:47] [INFO] Página 4: 5 itens extraídos (total: 20).
+[2026-12-08 06:28:47] [INFO] Termo 'quantum': 100 resultados brutos
+[2026-12-08 06:28:47] [INFO] Termo 'quantum': 125 itens HEU quantum acumulados
+[2026-12-08 06:28:47] [INFO] Progresso: 20/32 chamadas processadas.
+[2026-12-08 06:28:47] [INFO] Filter 'award': 9 programas encontrados.
+[2026-12-08 06:28:48] [INFO] Buscando termo: 'quantum computing'
+[2026-12-08 06:28:48] [INFO] Total de 18 programas únicos após dedup.
+[2026-12-08 06:28:48] [INFO] Página 5: 5 itens extraídos (total: 25).
+[2026-12-08 06:28:48] [INFO] Listing completo: 25 itens de 5 páginas.
+[2026-12-08 06:28:48] [INFO] Fase 3: Mergeando catálogo JSON com listing Brasil.
+[2026-12-08 06:28:49] [INFO] Fase 3: 61 bolsas descartadas (sem correspondência no listing Brasil).
+[2026-12-08 06:28:49] [INFO] Fase 3: 19 registros mergeados (JSON + listing Brasil).
+[2026-12-08 06:28:49] [INFO] Fase 4: Buscando páginas de detalhe.
+[2026-12-08 06:28:49] [INFO] Termo 'quantum computing': 100 resultados brutos
+[2026-12-08 06:28:49] [INFO] Termo 'quantum computing': 125 itens HEU quantum acumulados
+[2026-12-08 06:28:49] [INFO] Buscando termo: 'quantum communication'
+[2026-12-08 06:28:51] [INFO] Termo 'quantum communication': 100 resultados brutos
+[2026-12-08 06:28:51] [INFO] Termo 'quantum communication': 125 itens HEU quantum acumulados
+[2026-12-08 06:28:51] [INFO] Buscando termo: 'quantum sensors'
+[2026-12-08 06:28:52] [INFO] Progresso: 5/18 detalhes coletados.
+[2026-12-08 06:28:52] [INFO] Termo 'quantum sensors': 100 resultados brutos
+[2026-12-08 06:28:52] [INFO] Termo 'quantum sensors': 127 itens HEU quantum acumulados
+[2026-12-08 06:28:52] [INFO] Buscando termo: 'quantum technology'
+[2026-12-08 06:28:53] [INFO] Progresso: 30/32 chamadas processadas.
+[2026-12-08 06:28:53] [INFO] Termo 'quantum technology': 100 resultados brutos
+[2026-12-08 06:28:53] [INFO] Termo 'quantum technology': 127 itens HEU quantum acumulados
+[2026-12-08 06:28:54] [INFO] Deduplicando 127 itens brutos...
+[2026-12-08 06:28:54] [INFO] Apos deduplicacao: 22 itens unicos
+[2026-12-08 06:28:54] [INFO] QUANTUM: 22 registros finais coletados
+[2026-12-08 06:28:54] [INFO] Retornando lista com 35 registros
+[2026-12-08 06:28:54] [INFO] Iniciando coleta Grants.gov (CFDA 19.040 - Public Diplomacy).
+[2026-12-08 06:28:54] [INFO] Tentando API Grants.gov: https://simpler.grants.gov/api/opportunities/search
+[2026-12-08 06:28:54] [INFO] EMBRAPII: 32 registros finais coletados.
+[2026-12-08 06:28:54] [INFO] Iniciando coleta DOE ASCR (HPC, Quantum, AI for Science).
+[2026-12-08 06:28:54] [INFO] Tentando carregar DOE ASCR via https://science.osti.gov/ascr/Funding-Opportunities...
+[2026-12-08 06:28:55] [INFO] Stealth Fetching (curl_cffi/playwright) bem-sucedido para https://science.osti.gov/ascr/Funding-Opportunities (217911 bytes).
+[2026-12-08 06:28:55] [INFO] Sucesso ao carregar DOE ASCR via https://science.osti.gov/ascr/Funding-Opportunities.
+[2026-12-08 06:28:55] [INFO] Tentando API Grants.gov: https://simpler.grants.gov/api/v1/opportunities/search
+[2026-12-08 06:28:55] [INFO] DOE ASCR: 1 registros finais coletados.
+[2026-12-08 06:28:55] [INFO] Iniciando coleta NSF International Collaboration (OISE).
+[2026-12-08 06:28:56] [INFO] Progresso: 10/18 detalhes coletados.
+[2026-12-08 06:28:57] [INFO] Tentando API Grants.gov: https://simpler.grants.gov/api/search
+[2026-12-08 06:28:59] [INFO] Tentando API Grants.gov: https://simpler.grants.gov/search/api/search
+[2026-12-08 06:28:59] [INFO] Progresso: 15/18 detalhes coletados.
+[2026-12-08 06:29:01] [INFO] Grants.gov API falhou ou vazia. Tentando HTML scraping com Playwright fallback.
+[2026-12-08 06:29:01] [INFO] Grants.gov HTML: buscando https://simpler.grants.gov/search?status=posted&fundingInstrumentType=grant&assistanceListingNumber=19.040&searchText=public%20diplomacy
+[2026-12-08 06:29:02] [INFO] HUMBOLDT: 18 registros finais coletados.
+[2026-12-08 06:29:02] [INFO] Iniciando coleta NSF QISE International Supplements.
+[2026-12-08 06:29:03] [INFO] NSF QISE: 1 registros finais.
+[2026-12-08 06:29:03] [INFO] Iniciando coleta NSF CISE (Computing, AI, HPC).
+[2026-12-08 06:29:03] [INFO] Tentando NSF API: https://www.nsf.gov/api/v1/funding/search?directorate=CISE&page=1&pageSize=25
+[2026-12-08 06:29:04] [INFO] Tentando NSF API: https://www.nsf.gov/funding/api/search?directorate=CISE
+[2026-12-08 06:29:06] [INFO] Tentando NSF API: https://api.nsf.gov/services/v1/awards.json?keyword=CISE&printFields=id,title,fundsObligatedAmt,awardTitle,date&offset=0
+[2026-12-08 06:29:07] [INFO] NSF CISE API falhou. Tentando HTML scraping diretorate CISE.
+[2026-12-08 06:29:09] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities: empty (sem texto visível)
+[2026-12-08 06:29:09] [INFO] Grants.gov HTML: buscando https://simpler.grants.gov/search?query=public%20diplomacy&cfda=19.040
+[2026-12-08 06:29:12] [WARN] Aquisicao rejeitada para https://www.nsf.gov/awardsearch/: empty (sem texto visível)
+[2026-12-08 06:29:13] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/bio: empty (sem texto visível)
+[2026-12-08 06:29:14] [WARN] Falhas no detalhe: 9/19 (usados dados do listing/catálogo).
+[2026-12-08 06:29:14] [INFO] Fase 5: Preparando registros.
+[2026-12-08 06:29:14] [INFO] DAAD Brasil: 19 registros finais coletados.
+[2026-12-08 06:29:15] [INFO] Iniciando coleta DOE Quantum Genesis Initiative.
+[2026-12-08 06:29:21] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/cise: empty (sem texto visível)
+[2026-12-08 06:29:25] [INFO] Grants.gov HTML: buscando https://simpler.grants.gov/search
+[2026-12-08 06:29:26] [WARN] Falha ao baixar PDF https://www.dol.gov/sites/dolgov/files/ETA/publications/ETAOP2022-40_AAI_Brief-Indirect_Benefits_Final_508_9-2022.pdf
+[2026-12-08 06:29:28] [WARN] Falha ao baixar PDF https://www.energy.gov/sites/default/files/2023-07/DOE Public Access Plan 2023 - Final.pdf
+[2026-12-08 06:29:32] [INFO] Grants.gov HTML: 14 registros finais coletados.
+[2026-12-08 06:29:32] [INFO] Iniciando coleta DARPA Quantum Benchmarking Initiative.
+[2026-12-08 06:29:34] [WARN] Falha ao baixar PDF https://www.whitehouse.gov/wp-content/uploads/legacy_drupal_files/omb/assets/OMB/fedreg/reproducible2.pdf
+[2026-12-08 06:29:35] [WARN] Aquisicao rejeitada para https://sam.gov/opp/4a1aad28cb2a4b2ab1ee408c639202ef/view: empty (sem texto visível)
+[2026-12-08 06:29:35] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/eng: empty (sem texto visível)
+[2026-12-08 06:29:37] [WARN] Aquisicao rejeitada para https://sam.gov/workspace/contract/opp/3fc74819705a4a81b205327ba4537973/view: empty (sem texto visível)
+[2026-12-08 06:29:37] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/geo: empty (sem texto visível)
+[2026-12-08 06:29:39] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/oia: empty (sem texto visível)
+[2026-12-08 06:29:39] [INFO] DARPA QBI: 2 registros finais.
+[2026-12-08 06:29:41] [INFO] NSF International: 10 registros finais.
+[2026-12-08 06:29:41] [INFO] [SUDENE] Iniciando coleta SUDENE...
+[2026-12-08 06:29:41] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/oise: empty (sem texto visível)
+[2026-12-08 06:29:43] [INFO] [SUDENE] SUDENE: 1 registros finais coletados.
+[2026-12-08 06:29:43] [INFO] [CODEVASF] Iniciando coleta CODEVASF (Sertão & Bacia do São Francisco)...
+[2026-12-08 06:29:43] [INFO] Iniciando coleta NEH (National Endowment for the Humanities).
+[2026-12-08 06:29:43] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/mps: empty (sem texto visível)
+[2026-12-08 06:29:44] [WARN] Falha ao requisitar https://www.codevasf.gov.br/acesso-a-informacao/licitacoes-e-editais apos tentar todos os metodos (httr2, Playwright, Chromote Stealth)
+[2026-12-08 06:29:44] [INFO] [CODEVASF] CODEVASF: 1 registros finais coletados.
+[2026-12-08 06:29:45] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/sbe: empty (sem texto visível)
+[2026-12-08 06:29:46] [INFO] Bloqueio de CDN/CAPTCHA (status 200) detectado via httr2 para https://business.esa.int/funding. Acionando fallbacks...
+[2026-12-08 06:29:46] [INFO] Stealth Fetching (curl_cffi/playwright) bem-sucedido para https://business.esa.int/funding (44397 bytes).
+[2026-12-08 06:29:47] [WARN] Aquisicao rejeitada para https://www.nsf.gov/funding/opportunities/edu: empty (sem texto visível)
+[2026-12-08 06:29:47] [INFO] NSF CISE: 20 registros finais.
+[2026-12-08 06:29:51] [INFO] DOE Quantum Genesis: 2 registros finais.
+[2026-12-08 06:29:55] [WARN] Falha ao requisitar https://www.funcap.ce.gov.br/editais/ apos tentar todos os metodos (httr2, Playwright, Chromote Stealth)
+[2026-12-08 06:29:55] [WARN] [funcap] Página principal indisponível (tls_error: Failed to perform HTTP request. | Caused by error in `curl::curl_fetch_memory()`: | ! SSL peer certificate or SSH remote key was not OK [www.ce.gov.br]: | SSL certificate OpenSSL verify result: unable to get local issuer certificate (20)); consultada plataforma oficial Montenegro.
+[2026-12-08 06:30:00] [WARN] Aquisicao rejeitada para https://sam.gov/workspace/contract/opp/fa3f3a1af846479f981c5a46c6ef1d22/view: empty (sem texto visível)
+[2026-12-08 06:30:00] [INFO] Bloqueio de CDN/CAPTCHA (status 200) detectado via httr2 para https://business.esa.int/funding/call-for-proposals-non-competitive/arctic-region-security-and-critical-protection. Acionando fallbacks...
+[2026-12-08 06:30:01] [INFO] Stealth Fetching (curl_cffi/playwright) bem-sucedido para https://business.esa.int/funding/call-for-proposals-non-competitive/arctic-region-security-and-critical-protection (49570 bytes).
+[2026-12-08 06:30:05] [WARN] Ambiguidade de data: '6/3/2025'
+[2026-12-08 06:30:05] [WARN] Ambiguidade de data: '6/5/2025'
+[2026-12-08 06:30:05] [WARN] Ambiguidade de data: '6/10/2025'
+[2026-12-08 06:30:05] [WARN] Ambiguidade de data: '6/12/2025'
+[2026-12-08 06:30:05] [WARN] Ambiguidade de data: '4/11/24'
+[2026-12-08 06:30:05] [WARN] Ambiguidade de data: '5/1/24'
+[2026-12-08 06:30:05] [INFO] Bloqueio de CDN/CAPTCHA (status 200) detectado via httr2 para https://business.esa.int/funding/call-for-proposals-non-competitive/space-enabled-solutions-for-resilient-grids-0. Acionando fallbacks...
+[2026-12-08 06:30:06] [INFO] Stealth Fetching (curl_cffi/playwright) bem-sucedido para https://business.esa.int/funding/call-for-proposals-non-competitive/space-enabled-solutions-for-resilient-grids-0 (63964 bytes).
+[2026-12-08 06:30:09] [WARN] Aquisicao rejeitada para https://sam.gov/workspace/contract/opp/91fee81e16f44cd8a7cb9283d6724383/view: empty (sem texto visível)
+[2026-12-08 06:30:22] [WARN] Ambiguidade de data: '11/02/2026'
+[2026-12-08 06:30:29] [WARN] Falha ao requisitar https://www.facepe.br/editais/ apos tentar todos os metodos (httr2, Playwright, Chromote Stealth)
+[2026-12-08 06:30:29] [ERROR] Collector 'Generic HTML scraper' falhou para facepe: Erro ao carregar a pagina inicial: https://www.facepe.br/editais/ (network_error)
+[2026-12-08 06:30:37] [INFO] Bloqueio de CDN/CAPTCHA (status 200) detectado via httr2 para https://business.esa.int/funding. Acionando fallbacks...
+[2026-12-08 06:30:38] [WARN] Falha ao requisitar https://observatorio2.fapeal.br/bolsas apos tentar todos os metodos (httr2, Playwright, Chromote Stealth)
+[2026-12-08 06:30:38] [INFO] Stealth Fetching (curl_cffi/playwright) bem-sucedido para https://business.esa.int/funding (44397 bytes).
+[2026-12-08 06:30:41] [INFO] Iniciando coleta SEBRAE & Edital de Inovação para a Indústria...
+[2026-12-08 06:30:41] [INFO] SEBRAE: 2 registros coletados.
+[2026-12-08 06:30:43] [WARN] Falha ao baixar PDF https://www.gov.br/governodigital/pt-br/privacidade-e-seguranca/ppsi/modelo_ppdp.pdf
+[2026-12-08 06:30:56] [INFO] Iniciando coleta FINEP via API REST...
+[2026-12-08 06:30:56] [INFO] Buscando página 1: https://www.finep.gov.br/o/c/chamadapublicas?sort=dataDePublicacao:desc&page=1&pageSize=250
+[2026-12-08 06:30:57] [INFO] Total de registros: 480
+[2026-12-08 06:30:57] [INFO] Página 1: 250 itens total, 32 filtrados (Aberta)
+[2026-12-08 06:30:58] [INFO] Buscando página 2: https://www.finep.gov.br/o/c/chamadapublicas?sort=dataDePublicacao:desc&page=2&pageSize=250
+[2026-12-08 06:30:58] [INFO] Página 2: 230 itens total, 0 filtrados (Aberta)
+[2026-12-08 06:30:58] [INFO] Total de itens coletados (Aberta): 32
+[2026-12-08 06:30:58] [WARN] Limitado a 20 registros
+[2026-12-08 06:30:58] [INFO] FINEP: 20 registros finais coletados
+[2026-12-08 06:30:59] [WARN] Ambiguidade de data: '11/08/2026'
+[2026-12-08 06:30:59] [WARN] Ambiguidade de data: '11/08/2026'
+[2026-12-08 06:31:00] [INFO] [FINEP Aero] Iniciando coleta FINEP Aeroespacial e Defesa...
+[2026-12-08 06:31:00] [INFO] Iniciando coleta FINEP via API REST...
+[2026-12-08 06:31:00] [INFO] Buscando página 1: https://www.finep.gov.br/o/c/chamadapublicas?sort=dataDePublicacao:desc&page=1&pageSize=250
+[2026-12-08 06:31:01] [INFO] Total de registros: 480
+[2026-12-08 06:31:01] [INFO] Página 1: 250 itens total, 32 filtrados (Aberta)
+[2026-12-08 06:31:01] [INFO] Buscando página 2: https://www.finep.gov.br/o/c/chamadapublicas?sort=dataDePublicacao:desc&page=2&pageSize=250
+[2026-12-08 06:31:02] [INFO] Página 2: 230 itens total, 0 filtrados (Aberta)
+[2026-12-08 06:31:02] [INFO] Total de itens coletados (Aberta): 32
+[2026-12-08 06:31:02] [INFO] FINEP: 32 registros finais coletados
+[2026-12-08 06:31:03] [WARN] Aquisicao rejeitada para https://patronage.fapema.br/: login (página de login)
+[2026-12-08 06:31:03] [WARN] Falha ao requisitar https://ieav.dcta.mil.br/index.php/editais apos tentar todos os metodos (httr2, Playwright, Chromote Stealth)
+[2026-12-08 06:31:03] [ERROR] [fab_dcta] Aquisicao falhou (network_error): No module named 'playwright' | https://ieav.dcta.mil.br/index.php/editais
+[2026-12-08 06:31:05] [WARN] Falha ao requisitar https://www.gov.br/cnpq/pt-br/chamadas/Busca_abertas?b_start:int=15 apos tentar todos os metodos (httr2, Playwright, Chromote Stealth)
+[2026-12-08 06:31:09] [WARN] Falha ao requisitar https://conexoes-inovacao.petrobras.com.br/conexoesinovacao/s/cooperacoes-tecnologicas?language=pt_BR apos tentar todos os metodos (httr2, Playwright, Chromote Stealth)
+[2026-12-08 06:31:09] [ERROR] [sigitec] Aquisicao falhou (tls_error): Failed to perform HTTP request. | Caused by error in `curl::curl_fetch_memory()`: | ! SSL peer certificate or SSH remote key was not OK [conexoes-inovacao.petrobras.com.br]: | SSL certificate OpenSSL verify result: unable to get local issuer certificate (20) | https://conexoes-inovacao.petrobras.com.br/conexoesinovacao/s/cooperacoes-tecnologicas?language=pt_BR
+[2026-12-08 06:31:13] [INFO] Iniciando coleta PNCP Governo Federal & Ministérios...
+[2026-12-08 06:31:14] [INFO] PNCP Gov: 0 registros coletados.
+[2026-12-08 06:31:14] [INFO] Iniciando coleta FAPESP...
+[2026-12-08 06:31:14] [INFO] FAPESP: 2 registros coletados.
+[2026-12-08 06:31:14] [INFO] Iniciando coleta FAPERJ...
+[2026-12-08 06:31:14] [INFO] FAPERJ: 1 registros coletados.
+[2026-12-08 06:31:31] [WARN] Ambiguidade de data: '04/12/2026'
+[2026-12-08 06:31:39] [WARN] Ambiguidade de data: '09/10/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '08/12/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '12/03/2027'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '11/12/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '01/03/2027'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '02/12/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '12/02/2027'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '02/03/2027'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '03/11/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '12/02/2027'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '04/12/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '04/12/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '01/02/2027'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '03/09/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '07/10/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '07/01/2027'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '07/10/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '09/11/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '07/01/2027'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '07/10/2026'
+[2026-12-08 06:31:44] [WARN] Ambiguidade de data: '07/01/2027'
+[2026-12-08 06:31:57] [WARN] Ambiguidade de data: '04/03/2015'
+[2026-12-08 06:31:57] [WARN] Ambiguidade de data: '04/03/2015'
+[2026-12-08 06:32:00] [WARN] Aquisicao rejeitada para https://sc.gov.br/: empty (sem texto visível)
+[2026-12-08 06:32:08] [INFO] Fonte em processamento: doe_genesis | https://www.energy.gov/genesis
+[2026-12-08 06:32:16] [ERROR] [doe_genesis] Falha de persistencia: [doe_genesis_f0975d2af713c24f] Failed to fetch row : ERROR:  duplicate key value violates unique constraint "oportunidades_hash_deduplicacao_key" | DETAIL:  Key (hash_deduplicacao)=(f0975d2af713c24f) already exists. | 
+[2026-12-08 06:32:16] [WARN] [doe_genesis] parcial: Persistencia parcial: 2 de 4 registro(s) gravados. Erro: [doe_genesis_f0975d2af713c24f] Failed to fetch row : ERROR:  duplicate key value violates unique constraint "oportunidades_hash_deduplicacao_key" | DETAIL:  Key (hash_deduplicacao)=(f0975d2af713c24f) already exists. | 
+[2026-12-08 06:32:18] [INFO] Fonte em processamento: nsf_nqni | https://www.nsf.gov/funding/opportunities/nqni-national-quantum-nanotechnology-infrastructure/nsf26-505/solicitation
+[2026-12-08 06:32:21] [INFO] [nsf_nqni] sucesso: 1 registro(s) processado(s)
+[2026-12-08 06:32:22] [INFO] Fonte em processamento: capes | https://www.gov.br/capes/pt-br/assuntos/editais-e-resultados-capes
+[2026-12-08 06:32:30] [INFO] [capes] sucesso: 5 registro(s) processado(s)
+[2026-12-08 06:32:31] [INFO] Fonte em processamento: fapesb | https://www.fapesb.ba.gov.br/category/edital/aberto/
+[2026-12-08 06:32:32] [WARN] [fapesb] erro: Nenhuma pagina consultada e nenhum registro: coleta nao realizada (nao e sucesso).
+[2026-12-08 06:32:33] [INFO] Fonte em processamento: horizon_europe | https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA
+[2026-12-08 06:32:33] [INFO] Traduzindo 7 registros para pt-br via Google Translate...
+[2026-12-08 06:32:41] [INFO] Traducao concluida. 0/7 registros traduzidos com sucesso (7 falhas).
+[2026-12-08 06:32:51] [INFO] [horizon_europe] sucesso: 7 registro(s) processado(s)
+[2026-12-08 06:32:52] [INFO] Fonte em processamento: erc | https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA&text=ERC
+[2026-12-08 06:32:52] [INFO] [erc] vazio: 0 registros apos a validacao (coletor sem contrato de diagnostico).
+[2026-12-08 06:32:54] [INFO] Fonte em processamento: undp | https://www.undp.org/pt/brazil/licitacoes
+[2026-12-08 06:32:57] [INFO] [undp] sucesso: 1 registro(s) processado(s)
+[2026-12-08 06:32:58] [INFO] Fonte em processamento: embrapii | https://embrapii.org.br/transparencia/
+[2026-12-08 06:33:20] [INFO] [embrapii] sucesso: 17 registro(s) processado(s)
+[2026-12-08 06:33:22] [INFO] Fonte em processamento: daad | https://www.daad-brasil.org/pt/bolsas/busca/
+[2026-12-08 06:33:22] [INFO] Traduzindo 13 registros para pt-br via Google Translate...
+[2026-12-08 06:33:34] [INFO] Traducao concluida. 0/13 registros traduzidos com sucesso (13 falhas).
+[2026-12-08 06:33:51] [INFO] [daad] sucesso: 13 registro(s) processado(s)
+[2026-12-08 06:33:53] [INFO] Fonte em processamento: quantum | https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA&text=quantum
+[2026-12-08 06:33:53] [INFO] [quantum] vazio: 0 registros apos a validacao (coletor sem contrato de diagnostico).
+[2026-12-08 06:33:54] [INFO] Fonte em processamento: humboldt | https://www.humboldt-foundation.de/en/apply/sponsorship-programmes/programmes-a-to-z
+[2026-12-08 06:33:55] [INFO] Todos os registros ja estao em pt-br. Traducao ignorada.
+[2026-12-08 06:34:24] [ERROR] [humboldt] Falha de persistencia: [humboldt_5b8e2a4c73316506] Failed to fetch row : ERROR:  invalid input syntax for type integer: "TRUE" | CONTEXT:  unnamed portal parameter $56 = '...' | 
+[2026-12-08 06:34:24] [WARN] [humboldt] parcial: Persistencia parcial: 0 de 16 registro(s) gravados. Erro: [humboldt_5b8e2a4c73316506] Failed to fetch row : ERROR:  invalid input syntax for type integer: "TRUE" | CONTEXT:  unnamed portal parameter $56 = '...' | 
+[2026-12-08 06:34:26] [INFO] Fonte em processamento: grants_gov | https://simpler.grants.gov/search
+[2026-12-08 06:34:26] [WARN] data_inconsistente: titulo 'Mission Spain Public Diplomacy NOFO Defensa y Yo 5.0, 2024-2025' | data_limite 2026-05-13 | fonte grants_gov
+[2026-12-08 06:34:26] [WARN] data_inconsistente: titulo 'Mission Spain Public Diplomacy 2022 Annual Program Statement' | data_limite 2026-05-13 | fonte grants_gov
+[2026-12-08 06:34:26] [WARN] data_inconsistente: titulo 'Public Affairs Section Notice of Funding Opportunity 2020' | data_limite 2026-05-13 | fonte grants_gov
+[2026-12-08 06:34:44] [INFO] [grants_gov] sucesso: 14 registro(s) processado(s)
+[2026-12-08 06:34:46] [INFO] Fonte em processamento: doe_ascr | https://science.osti.gov/ascr/Funding-Opportunities
+[2026-12-08 06:34:49] [INFO] [doe_ascr] sucesso: 1 registro(s) processado(s)
+[2026-12-08 06:34:50] [INFO] Fonte em processamento: nsf_international | https://www.nsf.gov/oise/international-collaborations
+[2026-12-08 06:34:50] [INFO] Traduzindo 10 registros para pt-br via Google Translate...
+[2026-12-08 06:35:00] [INFO] Traducao concluida. 0/10 registros traduzidos com sucesso (10 falhas).
+[2026-12-08 06:35:14] [INFO] [nsf_international] sucesso: 10 registro(s) processado(s) (TRUNCADO por max_records). 134 candidato(s) avaliado(s); 20 valido(s); TRUNCADO por max_records.
+[2026-12-08 06:35:15] [INFO] Fonte em processamento: nsf_qise | https://www.nsf.gov/funding/opportunities/dcl-international-collaboration-supplements-quantum-information
+[2026-12-08 06:35:18] [INFO] [nsf_qise] sucesso: 1 registro(s) processado(s)
+[2026-12-08 06:35:19] [INFO] Fonte em processamento: nsf_cise | https://www.nsf.gov/funding/find-by-directorate
+[2026-12-08 06:35:20] [INFO] [nsf_cise] vazio: 0 registros apos a validacao (coletor sem contrato de diagnostico).
+[2026-12-08 06:35:21] [INFO] Fonte em processamento: doe_quantum_genesis | https://www.energy.gov/science/articles/energy-department-announces-initiative-create-and-deploy-worlds-first
+[2026-12-08 06:35:25] [INFO] [doe_quantum_genesis] sucesso: 2 registro(s) processado(s)
+[2026-12-08 06:35:27] [INFO] Fonte em processamento: darpa_quantum_benchmarking | https://www.darpa.mil/research/programs/quantum-benchmarking-initiative
+[2026-12-08 06:35:31] [INFO] [darpa_quantum_benchmarking] sucesso: 2 registro(s) processado(s)
+[2026-12-08 06:35:32] [INFO] Fonte em processamento: embrapa | https://www.embrapa.br/acessoainformacao/editais
+[2026-12-08 06:35:35] [INFO] [embrapa] sucesso: 1 registro(s) processado(s). Pagina oficial lista licitacoes administrativas: 50 item(ns) avaliados, 1 no escopo de fomento a pesquisa. Nenhuma URL alternativa foi assumida; procurar secao oficial de pesquisa/cooperacao/inovacao.
+[2026-12-08 06:35:37] [INFO] Fonte em processamento: sudene | https://pncp.gov.br/app/editais?q=533014&status=todos&pagina=1&tam_pagina=100&tipos=1
+[2026-12-08 06:35:40] [INFO] [sudene] sucesso: 1 registro(s) processado(s)
+[2026-12-08 06:35:41] [INFO] Fonte em processamento: codevasf | https://www.codevasf.gov.br/acesso-a-informacao/licitacoes-e-editais
+[2026-12-08 06:35:44] [INFO] [codevasf] sucesso: 1 registro(s) processado(s)
+[2026-12-08 06:35:46] [INFO] Fonte em processamento: neh | https://www.neh.gov/grants
+[2026-12-08 06:35:46] [INFO] [neh] vazio: 0 registros apos a validacao (coletor sem contrato de diagnostico).
+[2026-12-08 06:35:47] [INFO] Fonte em processamento: esa_solutions | https://business.esa.int/funding
+[2026-12-08 06:36:02] [INFO] [esa_solutions] sucesso: 11 registro(s) processado(s) (TRUNCADO por max_records). 29 candidato(s) avaliado(s); 20 valido(s); TRUNCADO por max_records.
+[2026-12-08 06:36:04] [INFO] Fonte em processamento: nasa_sbir | https://sbir.nasa.gov/solicitations
+[2026-12-08 06:36:13] [INFO] [nasa_sbir] sucesso: 6 registro(s) processado(s). 10 candidato(s) avaliado(s); 10 valido(s).
+[2026-12-08 06:36:14] [INFO] Fonte em processamento: facepe | https://www.facepe.br/editais/
+[2026-12-08 06:36:14] [ERROR] Falha na fonte facepe: Erro ao carregar a pagina inicial: https://www.facepe.br/editais/ (network_error)
+[2026-12-08 06:36:14] [INFO] Fonte em processamento: funcap | https://www.funcap.ce.gov.br/editais/
+[2026-12-08 06:36:39] [WARN] [funcap] parcial: 20 registro(s) processado(s). 20 edital(is) na plataforma Montenegro (seção Abertos: 0 linha(s)); fonte usada: https://montenegro.funcap.ce.gov.br/sugba/editais/index_montenegro.php | Página principal indisponível (tls_error: Failed to perform HTTP request. | Caused by error in `curl::curl_fetch_memory()`: | ! SSL peer certificate or SSH remote key was not OK [www.ce.gov.br]: | SSL certificate OpenSSL verify result: unable to get local issuer certificate (20)); consultada plataforma oficial Montenegro.
+[2026-12-08 06:36:41] [INFO] Fonte em processamento: fapeal | https://fapeal.br/editais/
+[2026-12-08 06:36:46] [INFO] [fapeal] sucesso: 3 registro(s) processado(s) (TRUNCADO por max_records). 41 candidato(s) avaliado(s); 20 valido(s); TRUNCADO por max_records.
+[2026-12-08 06:36:47] [INFO] Fonte em processamento: fapema | https://www.fapema.br/editais/
+[2026-12-08 06:36:51] [INFO] [fapema] sucesso: 1 registro(s) processado(s) (TRUNCADO por max_records). 39 candidato(s) avaliado(s); 20 valido(s); TRUNCADO por max_records.
+[2026-12-08 06:36:52] [INFO] Fonte em processamento: transferegov | https://www.gov.br/transferegov/pt-br
+[2026-12-08 06:36:52] [WARN] [transferegov] erro: [erro_parser] Nenhum candidato extraido: contrato da pagina nao reconhecido (nao e vazio confirmado).
+[2026-12-08 06:36:54] [INFO] Fonte em processamento: bnb_hubine | https://www.bnb.gov.br/hub-de-inovacao
+[2026-12-08 06:36:54] [INFO] [bnb_hubine] vazio: Vazio confirmado: 0 oportunidades validas. 2 pagina(s) do Hubine analisadas (conteudo principal); 0 selecao(oes) concreta(s) com documento; 0 falha(s) de acesso. Paginas institucionais nao sao persistidas.
+[2026-12-08 06:36:55] [INFO] Fonte em processamento: sebrae | https://sebrae.com.br/sites/PortalSebrae/canais_adicionais/conheca_editais
+[2026-12-08 06:37:00] [INFO] [sebrae] sucesso: 2 registro(s) processado(s)
+[2026-12-08 06:37:01] [INFO] Fonte em processamento: cnpq | https://www.gov.br/cnpq/pt-br/chamadas/abertas-para-submissao
+[2026-12-08 06:37:16] [INFO] [cnpq] sucesso: 11 registro(s) processado(s)
+[2026-12-08 06:37:17] [INFO] Fonte em processamento: finep | https://www.finep.gov.br/o/c/chamadapublicas?sort=dataDePublicacao:desc&pageSize=250
+[2026-12-08 06:37:40] [INFO] [finep] sucesso: 18 registro(s) processado(s)
+[2026-12-08 06:37:41] [INFO] Fonte em processamento: aeb | https://www.gov.br/aeb/pt-br/acesso-a-informacao/concurso-e-processos-seletivos
+[2026-12-08 06:37:45] [WARN] [aeb] parcial: 1 registro(s) processado(s). 1 item(ns) de processos seletivos; 1 concurso(s) de cargo excluidos; 1 detalhe(s), 1 falha(s).
+[2026-12-08 06:37:46] [INFO] Fonte em processamento: finep_aero | https://www.finep.gov.br/oportunidades
+[2026-12-08 06:37:50] [INFO] [finep_aero] sucesso: 2 registro(s) processado(s)
+[2026-12-08 06:37:52] [INFO] Fonte em processamento: fab_dcta | https://ieav.dcta.mil.br/index.php/editais
+[2026-12-08 06:37:52] [WARN] [fab_dcta] erro: [erro_rede] Aquisicao falhou (network_error): No module named 'playwright'
+[2026-12-08 06:37:53] [INFO] Fonte em processamento: bnb_fundeci | https://www.bnb.gov.br/fundeci/editais
+[2026-12-08 06:38:11] [INFO] [bnb_fundeci] sucesso: 14 registro(s) processado(s). 14 edital(is) FUNDECI; 0 com inscrição aberta (derivado); 2 detalhe(s) consultado(s), 0 falha(s).
+[2026-12-08 06:38:13] [INFO] Fonte em processamento: sigitec | https://conexoes-inovacao.petrobras.com.br/conexoesinovacao/s/cooperacoes-tecnologicas?language=pt_BR
+[2026-12-08 06:38:13] [WARN] [sigitec] erro: [erro_tls] Aquisicao falhou (tls_error): Failed to perform HTTP request. | Caused by error in `curl::curl_fetch_memory()`: | ! SSL peer certificate or SSH remote key was not OK [conexoes-inovacao.petrobras.com.br]: | SSL certificate OpenSSL verify result: unable to get local issuer certificate (20)
+[2026-12-08 06:38:14] [INFO] Fonte em processamento: bndes | https://www.bndes.gov.br/wps/portal/site/home/transparencia/licitacoes-contratos/licitacoes/
+[2026-12-08 06:38:21] [INFO] [bndes] sucesso: 4 registro(s) processado(s). 4 chamada(s) de inovação/CPSI. Consulta estruturada de licitações (Dados Abertos BNDES) pendente de adaptador.
+[2026-12-08 06:38:22] [INFO] Fonte em processamento: softex | https://softex.br/editais/
+[2026-12-08 06:38:23] [INFO] [softex] sucesso: 0 registro(s) processado(s). 12 candidato(s) avaliado(s); 12 valido(s).
+[2026-12-08 06:38:24] [INFO] Fonte em processamento: pncp_gov | https://pncp.gov.br/api/consulta/v1/contratacoes/publicas
+[2026-12-08 06:38:24] [INFO] [pncp_gov] vazio: 0 registros apos a validacao (coletor sem contrato de diagnostico).
+[2026-12-08 06:38:26] [INFO] Fonte em processamento: fapesp | https://fapesp.br/chamadas
+[2026-12-08 06:38:30] [INFO] [fapesp] sucesso: 2 registro(s) processado(s)
+[2026-12-08 06:38:31] [INFO] Fonte em processamento: faperj | https://www.faperj.br/?id=editais
+[2026-12-08 06:38:34] [INFO] [faperj] sucesso: 1 registro(s) processado(s)
+[2026-12-08 06:38:36] [INFO] Fonte em processamento: fapemig | https://fapemig.br/pt/chamadas/
+[2026-12-08 06:38:40] [INFO] [fapemig] sucesso: 2 registro(s) processado(s) (TRUNCADO por max_records). 22 candidato(s) avaliado(s); 20 valido(s); TRUNCADO por max_records.
+[2026-12-08 06:38:41] [INFO] Fonte em processamento: fapesc | https://fapesc.sc.gov.br/editais/
+[2026-12-08 06:38:42] [INFO] [fapesc] sucesso: 0 registro(s) processado(s). 5 candidato(s) avaliado(s); 5 valido(s).
+[2026-12-08 06:38:44] [WARN] Exportação XLSX gerada com truncamento de textos acima de 32.000 caracteres.
+[2026-12-08 06:38:44] [INFO] Fim da coleta oficial. 44 fontes processadas. 177 registros adicionados nesta rodada. 549 registros na base.
