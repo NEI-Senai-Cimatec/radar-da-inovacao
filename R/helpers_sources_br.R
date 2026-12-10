@@ -29,7 +29,8 @@ BR_CANONICAL_URLS <- list(
   embrapa = "https://www.embrapa.br/acessoainformacao/editais",
   funcap = "https://montenegro.funcap.ce.gov.br/sugba/editais/index_montenegro.php",
   funcap_montenegro = "https://montenegro.funcap.ce.gov.br/sugba/editais/index_montenegro.php",
-  bnb_hubine = "https://www.bnb.gov.br/hub-de-inovacao"
+  bnb_hubine = "https://www.bnb.gov.br/hub-de-inovacao",
+  secti_bahia = "https://www.ba.gov.br/secti/"
 )
 
 # URLs legadas persistidas em `fontes_financiamento` que devem ser substituídas.
@@ -841,3 +842,476 @@ collect_bnb_hubine <- function(source_row, max_pages = 3, max_records = 15, use_
   br_result(sid, fin$records, diag, n_pg, fx$final_url)
 }
 register_collector("bnb_hubine", collect_bnb_hubine, "Hubine BNB: apenas selecoes concretas com documento; paginas institucionais rejeitadas")
+
+# ─── SECTI Bahia (BR10) ───────────────────────────────────────────────────────
+
+.SECTI_CALL_PAT <- "(?i)(edital|editais|chamada|chamamento|inovatec|sele[cç][aã]o|bahia-faz-ciencia|subven[cç][aã]o|tecnocentro|incubadora)"
+.SECTI_EXCL_PAT <- "(?i)(licitac|pregao|preg[aã]o|dispensa-e-inexig|inexigibilidade|transparencia-ativa|agenda|leis-e-decretos|perguntas-frequentes|videocast|prestacao-de-contas|legislacao-inovatec|submissao-de-projetos|fale-conosco|carta-de-servicos|/noticias?/|/eventos?/|quem-e-quem|organograma|relatorio-de-gestao|sobre-a-secti|estrutura|competencias)"
+.SECTI_ATTACH_PAT <- "\\.(pdf|docx?|xlsx?|odt|zip|csv|pptx?)($|\\?)"
+
+.secti_root_url <- function(url) {
+  u <- sub("/+$", "", trimws(as.character(url %||% "https://www.ba.gov.br/secti")))
+  if (!nzchar(u)) return("https://www.ba.gov.br/secti")
+  sub("(/secti)(/.*)?$", "\\1", u, perl = TRUE)
+}
+
+secti_is_official_host <- function(url) {
+  u <- sub("^https?://", "", tolower(as.character(url %||% "")))
+  grepl("^(www\\.)?ba\\.gov\\.br/secti($|/)|^(www\\.)?secti\\.ba\\.gov\\.br($|/)", u)
+}
+
+.secti_canon_vec <- function(urls) {
+  vapply(as.character(urls), canonical_url, character(1), USE.NAMES = FALSE)
+}
+
+.secti_clean_candidate_url <- function(base_url, href) {
+  u <- br_abs_url(base_url, href)
+  if (is.na(u) || !nzchar(u)) return(NA_character_)
+  u <- sub("#.*$", "", u)
+  if (!secti_is_official_host(u)) return(NA_character_)
+  if (grepl("(?i)^https?://(www\\.)?ba\\.gov\\.br/secti/?$", u)) return(NA_character_)
+  if (grepl("(?i)/secti/editais/?$", u)) return(NA_character_)
+  if (grepl("(?i)/secti/busca($|\\?)", u)) return(NA_character_)
+  u
+}
+
+parse_secti_search_cards <- function(html_text, page_url) {
+  empty <- tibble::tibble(titulo = character(), url = character(), secao = character())
+  if (is.null(html_text) || !nzchar(trimws(html_text))) return(empty)
+  doc <- br_html(html_text)
+  sections <- xml2::xml_find_all(doc, "//section")
+  cards <- list()
+  if (length(sections) > 0L) {
+    for (sec in sections) {
+      hd_node <- xml2::xml_find_first(sec, ".//*[self::h2 or self::h3 or self::h4 or self::header][1]")
+      hd_txt <- if (inherits(hd_node, "xml_missing")) "" else normalize_text(.br_ws(xml2::xml_text(hd_node)))
+      # Exclui blocos editoriais de Notícias, Eventos e Legislação pura
+      if (grepl("^(noticias?|eventos?|legislac|servicos?)", hd_txt)) next
+      sec_cards <- xml2::xml_find_all(sec, ".//*[contains(@class,'card-search') or contains(@class,'views-row')]")
+      if (length(sec_cards) > 0L) cards <- c(cards, as.list(sec_cards))
+    }
+  } else {
+    cards <- as.list(xml2::xml_find_all(doc, "//*[contains(@class,'card-search') or contains(@class,'views-row')]"))
+  }
+  if (length(cards) == 0L) return(empty)
+
+  rows <- list()
+  for (cd in cards) {
+    a <- xml2::xml_find_first(cd, ".//a[@href]")
+    if (inherits(a, "xml_missing")) next
+    u <- .secti_clean_candidate_url(page_url, xml2::xml_attr(a, "href"))
+    if (is.na(u) || grepl(.SECTI_ATTACH_PAT, u, ignore.case = TRUE) || grepl(.SECTI_EXCL_PAT, u, perl = TRUE)) next
+    t_node <- xml2::xml_find_first(cd, ".//*[self::h2 or self::h3 or self::h4 or contains(@class,'card-title')][1]")
+    ttl <- if (!inherits(t_node, "xml_missing")) .br_ws(xml2::xml_text(t_node)) else .br_ws(xml2::xml_text(a))
+    if (!nzchar(ttl)) ttl <- .br_ws(xml2::xml_text(cd))
+    comb <- paste(ttl, u)
+    if (!grepl(.SECTI_CALL_PAT, comb, perl = TRUE)) next
+    if (grepl("(?i)(preg[aã]o|licita[cç][aã]o|dispensa|inexigibilidade)", comb, perl = TRUE)) next
+    rows[[length(rows) + 1L]] <- tibble::tibble(titulo = ttl, url = u, secao = "busca")
+  }
+  if (length(rows) == 0L) return(empty)
+  out <- dplyr::bind_rows(rows)
+  out[!duplicated(.secti_canon_vec(out$url)), , drop = FALSE]
+}
+
+parse_secti_listing_links <- function(html_text, page_url, secao = "portal") {
+  empty <- tibble::tibble(titulo = character(), url = character(), secao = character())
+  if (is.null(html_text) || !nzchar(trimws(html_text))) return(empty)
+  doc <- br_html(html_text)
+  container <- xml2::xml_find_first(doc, "//div[contains(@class,'region-content')] | //main")
+  if (inherits(container, "xml_missing")) container <- xml2::xml_find_first(doc, "//body")
+  if (inherits(container, "xml_missing")) return(empty)
+  links <- xml2::xml_find_all(container, ".//a[@href]")
+  if (length(links) == 0L) return(empty)
+
+  rows <- list()
+  for (a in links) {
+    u <- .secti_clean_candidate_url(page_url, xml2::xml_attr(a, "href"))
+    if (is.na(u) || grepl(.SECTI_ATTACH_PAT, u, ignore.case = TRUE) || grepl(.SECTI_EXCL_PAT, u, perl = TRUE)) next
+    ttl <- .br_ws(xml2::xml_text(a))
+    comb <- paste(ttl, u)
+    if (!grepl(.SECTI_CALL_PAT, comb, perl = TRUE)) next
+    if (grepl("(?i)(preg[aã]o|licita[cç][aã]o|dispensa|inexigibilidade)", comb, perl = TRUE)) next
+    rows[[length(rows) + 1L]] <- tibble::tibble(titulo = if (nzchar(ttl)) ttl else basename(u), url = u, secao = secao)
+  }
+  if (length(rows) == 0L) return(empty)
+  out <- dplyr::bind_rows(rows)
+  out[!duplicated(.secti_canon_vec(out$url)), , drop = FALSE]
+}
+
+.secti_pick_best_pdf <- function(pdf_entries) {
+  if (length(pdf_entries) == 0L) return(list(best = NA_character_, all = character()))
+  urls <- vapply(pdf_entries, `[[`, character(1), "url")
+  labels <- vapply(pdf_entries, `[[`, character(1), "label")
+  keep <- !duplicated(.secti_canon_vec(urls))
+  urls <- urls[keep]; labels <- labels[keep]
+  scores <- vapply(seq_along(urls), function(i) {
+    txt <- paste(labels[[i]], basename(urls[[i]]))
+    sc <- 0L
+    if (grepl("(?i)(edital|chamada|chamamento|inovatec)", txt, perl = TRUE)) sc <- sc + 10L
+    if (grepl("(?i)(errata|retific|aditivo|extrato|resumo_publicacao)", txt, perl = TRUE)) sc <- sc - 15L
+    if (grepl("(?i)(resultado|homologac|relacao|lista|doe_)", txt, perl = TRUE)) sc <- sc - 10L
+    if (grepl("(?i)(anexo|roteiro|checklist|passo|manual|decreto|lei)", txt, perl = TRUE)) sc <- sc - 5L
+    sc
+  }, integer(1))
+  list(best = urls[[which.max(scores)]], all = urls)
+}
+
+.secti_extract_brl_near <- function(text, pattern) {
+  m <- regmatches(text, regexec(pattern, text, perl = TRUE))[[1]]
+  if (length(m) < 2L) return(NA_real_)
+  val_str <- m[[length(m)]]
+  v <- br_parse_brl(val_str)
+  if (is.na(v) || v <= 0) NA_real_ else v
+}
+
+.secti_pick_description <- function(content_node, title) {
+  blocks <- xml2::xml_find_all(content_node, ".//*[self::p or self::li]")
+  paras <- character()
+  for (b in blocks) {
+    t <- .br_ws(xml2::xml_text(b))
+    if (!nzchar(t) || nchar(t) < 35L) next
+    if (identical(tolower(t), tolower(title))) next
+    if (grepl("(?i)^(Copiado para a [aá]rea|Publicado:|Última atualiza|[UÚ]ltima atualiza|RESULTADO\\s|ERRATA\\s|PUBLICA[CÇ][AÃ]O\\s+DA\\s+ERRATA)", t, perl = TRUE)) next
+    if (grepl("(?i)CLIQUE\\s+ABAIXO\\s*$", t, perl = TRUE) && nchar(t) < 130L) next
+    paras <- c(paras, t)
+  }
+  paras <- unique(paras)
+  if (length(paras) == 0L) return(NA_character_)
+  obj_idx <- grep("(?i)(objetivo|objeto|finalidade|visando|benef[ií]cios\\s+financeiros|apoio\\s+financeiro|fomento|subven[cç][aã]o|programa\\s+contribui|sele[cç][aã]o\\s+de)", paras, perl = TRUE)
+  chosen <- if (length(obj_idx)) paras[unique(c(obj_idx[[1L]], seq_len(min(2L, length(paras)))))] else head(paras, 2L)
+  desc <- paste(chosen, collapse = " ")
+  if (nchar(desc) > 650L) paste0(substr(desc, 1L, 647L), "...") else desc
+}
+
+parse_secti_detail <- function(html_text, detail_url, now = br_now()) {
+  if (is.null(html_text) || !nzchar(trimws(html_text))) {
+    return(list(ok = FALSE, reject_reason = "pagina_vazia"))
+  }
+  doc <- br_html(html_text)
+  h1_field <- xml2::xml_find_first(doc, "//h1[contains(@class,'field--name-title')]")
+  title <- if (!inherits(h1_field, "xml_missing")) .br_ws(xml2::xml_text(h1_field)) else ""
+  if (!nzchar(title)) {
+    for (n in xml2::xml_find_all(doc, "//h1")) {
+      cand <- .br_ws(xml2::xml_text(n))
+      if (nzchar(cand)) { title <- cand; break }
+    }
+  }
+  if (!nzchar(title)) {
+    t_node <- xml2::xml_find_first(doc, "//title")
+    title <- if (!inherits(t_node, "xml_missing")) sub("\\s*\\|.*$", "", .br_ws(xml2::xml_text(t_node))) else ""
+  }
+
+  content_node <- xml2::xml_find_first(doc, "//div[contains(@class,'region-content')] | //main[@id='page-main'] | //main | //article")
+  if (inherits(content_node, "xml_missing")) content_node <- xml2::xml_find_first(doc, "//body")
+  if (inherits(content_node, "xml_missing")) return(list(ok = FALSE, reject_reason = "sem_conteudo"))
+
+  raw_txt <- .br_ws(xml2::xml_text(content_node))
+  raw_txt <- sub("^(?i).*?Copiado para a [aá]rea de transfer[eê]ncia\\s*", "", raw_txt, perl = TRUE)
+  if (!nzchar(raw_txt) || nchar(raw_txt) < 80L) {
+    return(list(ok = FALSE, reject_reason = "pagina_institucional"))
+  }
+
+  # Substitui títulos genéricos ("Editais") apenas se o próprio corpo começar com o título oficial do edital
+  if (tolower(normalize_text(title)) %in% c("editais", "chamadas", "chamamentos")) {
+    ps <- xml2::xml_find_all(content_node, ".//*[self::strong or self::b or self::h2 or self::h3 or self::p]")
+    found_sub <- ""
+    for (p in ps) {
+      pt <- .br_ws(xml2::xml_text(p))
+      if (grepl("(?i)^(EDITAL|CHAMADA)(\\s+DE)?\\s+(CHAMAMENTO|SELE[CÇ][AÃ]O|P[UÚ]BLIC)", pt, perl = TRUE) && nchar(pt) <= 180L) {
+        found_sub <- pt; break
+      }
+    }
+    if (!nzchar(found_sub)) {
+      m_sub <- regmatches(raw_txt, regexec("(?i)((?:EDITAL|CHAMADA)\\s+DE\\s+(?:CHAMAMENTO|SELE[CÇ][AÃ]O|P[UÚ]BLICO)[^.\\n]{0,80}?[0-9]{1,4}/[0-9]{4})", substr(raw_txt, 1L, 500L), perl = TRUE))[[1]]
+      if (length(m_sub) >= 2L) found_sub <- .br_ws(m_sub[[2L]])
+    }
+    if (nzchar(found_sub)) title <- found_sub
+  }
+  if (!nzchar(title)) return(list(ok = FALSE, reject_reason = "sem_titulo"))
+
+  head_txt <- substr(raw_txt, 1L, 800L)
+  ac <- classify_acquisition(title, head_txt)
+  if (identical(ac, "compra_comum") ||
+      grepl("(?i)(preg[aã]o|licita[cç][aã]o|dispensa de licita|inexigibilidade|registro de pre[cç]os|audi[eê]ncia p[uú]blica|consulta p[uú]blica)", title, perl = TRUE)) {
+    return(list(ok = FALSE, reject_reason = "compra_comum"))
+  }
+
+  if (!grepl("(?i)(edital|chamada|chamamento|inovatec|subven[cç][aã]o|incentivo\\s+[aà]\\s+inova[cç][aã]o|benef[ií]cios?\\s+financeiros?|sele[cç][aã]o|fomento)",
+             paste(title, substr(raw_txt, 1L, 2500L)), perl = TRUE)) {
+    return(list(ok = FALSE, reject_reason = "pagina_institucional"))
+  }
+
+  # Extrai links de PDF com unwrap de SafeLinks via br_abs_url
+  pdf_entries <- list()
+  for (a in xml2::xml_find_all(content_node, ".//a[@href]")) {
+    u <- br_abs_url(detail_url, xml2::xml_attr(a, "href"))
+    if (!is.na(u) && grepl("\\.pdf($|\\?)", u, ignore.case = TRUE)) {
+      pdf_entries[[length(pdf_entries) + 1L]] <- list(url = u, label = .br_ws(xml2::xml_text(a)))
+    }
+  }
+  pdfs <- .secti_pick_best_pdf(pdf_entries)
+
+  # Linhas de cronograma (<tr> e <p>/<li>) preservando separação entre fases
+  line_nodes <- xml2::xml_find_all(content_node, ".//*[self::tr or self::p or self::li]")
+  lines_txt <- unique(.br_ws(xml2::xml_text(line_nodes)))
+  lines_txt <- lines_txt[nzchar(lines_txt)]
+
+  # Prazo final: prioriza linha explícita de término/encerramento de envio de propostas (max entre original e erratas)
+  dl_dates <- as.Date(character())
+  pat_dl <- "(?i)(t[eé]rmino\\s+do\\s+prazo.*?(envio|submiss|proposta|inscri)|prazo\\s+(final|limite)\\s+para\\s+(envio|submiss|proposta|inscri)|encerramento\\s+das\\s+inscri|data\\s+limite\\s+(para\\s+)?(envio|submiss|inscri|proposta)|recebimento\\s+das\\s+propostas.*?at[eé]|inscri[cç][õo]es?\\s*(abertas?)?\\s*(de\\s+.*?)?at[eé])"
+  for (ln in lines_txt) {
+    if (!grepl(pat_dl, ln, perl = TRUE)) next
+    if (grepl("(?i)resultado|recurso|impugna[cç][aã]o|parecer|julgamento|etapa\\s+[ii123]+", ln, perl = TRUE)) next
+    ms <- regmatches(ln, gregexpr("\\d{2}/\\d{2}/\\d{4}", ln, perl = TRUE))[[1]]
+    if (length(ms)) {
+      ds <- parse_br_date_token(ms[[length(ms)]])
+      if (!is.na(ds)) dl_dates <- c(dl_dates, ds)
+    }
+  }
+  data_limite <- if (length(dl_dates)) max(dl_dates) else br_extract_deadline_text(raw_txt)
+
+  # Data de publicação: prefere "Lançamento/Publicação do Edital" no cronograma; fallback "Publicado: dd/mm/yyyy"
+  pub_dates <- as.Date(character())
+  for (ln in lines_txt) {
+    if (grepl("(?i)(lan[cç]amento\\s+do\\s+edital|publica[cç][aã]o\\s+do\\s+edital)", ln, perl = TRUE)) {
+      ms <- regmatches(ln, gregexpr("\\d{2}/\\d{2}/\\d{4}", ln, perl = TRUE))[[1]]
+      if (length(ms)) {
+        ds <- parse_br_date_token(ms[[1L]])
+        if (!is.na(ds)) pub_dates <- c(pub_dates, ds)
+      }
+    }
+  }
+  data_publicacao <- if (length(pub_dates)) min(pub_dates) else {
+    m_pub <- regmatches(raw_txt, regexec("(?i)Publicado:\\s*(\\d{2}/\\d{2}/\\d{4})", raw_txt, perl = TRUE))[[1]]
+    if (length(m_pub) == 2L) parse_br_date_token(m_pub[[2L]]) else extract_publication_date(raw_txt)
+  }
+
+  # Data de abertura
+  ab_dates <- as.Date(character())
+  for (ln in lines_txt) {
+    if (grepl("(?i)(in[ií]cio\\s+do\\s+prazo\\s+para\\s+envio|abertura\\s+das\\s+inscri[cç][õo]es|in[ií]cio\\s+das\\s+submiss[õo]es)", ln, perl = TRUE)) {
+      ms <- regmatches(ln, gregexpr("\\d{2}/\\d{2}/\\d{4}", ln, perl = TRUE))[[1]]
+      if (length(ms)) {
+        ds <- parse_br_date_token(ms[[1L]])
+        if (!is.na(ds)) ab_dates <- c(ab_dates, ds)
+      }
+    }
+  }
+  data_abertura <- if (length(ab_dates)) min(ab_dates) else as.Date(NA)
+
+  fluxo_cont <- grepl("(?i)(fluxo\\s+cont[ií]nuo|submiss[aã]o\\s+cont[ií]nua|a\\s+qualquer\\s+tempo)", raw_txt, perl = TRUE)
+
+  # Valores financeiros (somente explícitos no texto)
+  valor_total <- .secti_extract_brl_near(
+    raw_txt,
+    "(?i)(?:valor\\s+total|recursos?\\s+globais?|montante\\s+(?:global|total)|recurso\\s+financeiro\\s+total)\\s*(?:disponibilizado|de|[eé]|:)?\\s*(R\\$\\s*[0-9]{1,3}(?:\\.[0-9]{3})*(?:,[0-9]{2})?)"
+  )
+  valor_teto <- .secti_extract_brl_near(
+    raw_txt,
+    "(?i)(?:valor\\s+(?:m[aá]ximo|limite|teto)(?:\\s+(?:de|at[eé]))*|\\b(?:teto|limite\\s+m[aá]ximo)(?:\\s+(?:de|at[eé]))+|at[eé]\\s+o\\s+limite\\s+de|benef[ií]cios?\\s+(?:financeiros?\\s+)?(?:de\\s+)?at[eé]|por\\s+projeto.{0,30}?at[eé]|subven[cç][aã]o.{0,25}?at[eé])\\s*:?\\s*(R\\$\\s*[0-9]{1,3}(?:\\.[0-9]{3})*(?:,[0-9]{2})?)"
+  )
+  moeda <- if (!is.na(valor_total) || !is.na(valor_teto)) "BRL" else NA_character_
+
+  status_oficial <- if (!is.na(data_limite)) {
+    if (data_limite < br_today()) "encerrado" else "aberto"
+  } else if (fluxo_cont) {
+    "aberto"
+  } else if (grepl("(?i)(^|\\s)(resultado(\\s+final|\\s+da\\s+chamada)?|homologa[cç][aã]o|chamada\\s+encerrada|inscri[cç][õo]es\\s+encerradas)", head_txt, perl = TRUE)) {
+    "encerrado"
+  } else {
+    NA_character_
+  }
+
+  modalidade <- if (grepl("(?i)(subven[cç][aã]o|benef[ií]cio\\s+financeiro|incentivo\\s+[aà]\\s+inova[cç][aã]o|lei\\s+n[ºo°.]*\\s*9\\.833)", raw_txt, perl = TRUE)) {
+    "Incentivo Financeiro / Subvenção à Inovação"
+  } else if (grepl("(?i)(termo\\s+de\\s+colabora[cç][aã]o|mrosc)", raw_txt, perl = TRUE)) {
+    "Termo de Colaboração (MROSC)"
+  } else if (grepl("(?i)(incuba[cç][aã]o|parque\\s+tecnol[oó]gico|tecnocentro)", raw_txt, perl = TRUE)) {
+    "Incubação / Ambiente de Inovação"
+  } else {
+    NA_character_
+  }
+
+  publico_alvo <- if (grepl("(?i)(entidades?\\s+p[uú]blicas?\\s+e\\s+privadas?|empresas?\\s+de\\s+base\\s+tecnol[oó]gica|organiza[cç][aã]o\\s+da\\s+sociedade\\s+civil)", raw_txt, perl = TRUE)) {
+    m_pa <- regmatches(raw_txt, regexec("(?i)(entidades?\\s+p[uú]blicas?\\s+e\\s+privadas?[^.;]{0,60}|empresas?\\s+de\\s+base\\s+tecnol[oó]gica[^.;]{0,60}|organiza[cç][õo]es?\\s+da\\s+sociedade\\s+civil[^.;]{0,40})", raw_txt, perl = TRUE))[[1]]
+    if (length(m_pa) >= 2L) .br_ws(m_pa[[2L]]) else NA_character_
+  } else {
+    NA_character_
+  }
+
+  descricao <- .secti_pick_description(content_node, title)
+  descricao_completa <- if (nchar(raw_txt) > 2000L) paste0(substr(raw_txt, 1L, 1997L), "...") else raw_txt
+  id_chamada <- extract_call_id(title)
+  if (is.na(id_chamada)) {
+    m_id <- regmatches(title, regexec("(?i)(edital|chamada|chamamento).*?(?:n[ºo°.]*\\s*)?([0-9]{1,4})\\s*/\\s*(20[0-9]{2})", title, perl = TRUE))[[1]]
+    if (length(m_id) == 4L) {
+      id_chamada <- sprintf("%s-%s/%s", toupper(normalize_text(m_id[[2L]])), m_id[[3L]], m_id[[4L]])
+    }
+  }
+
+  obs_parts <- character()
+  if (length(pdfs$all) > 1L) obs_parts <- c(obs_parts, sprintf("%d PDF(s) oficial(is) na pagina.", length(pdfs$all)))
+  if (fluxo_cont && is.na(data_limite)) obs_parts <- c(obs_parts, "Programa estadual em fluxo continuo sem prazo unico de encerramento.")
+
+  list(
+    ok = TRUE,
+    titulo = title,
+    id_chamada = id_chamada,
+    link_pdf = pdfs$best,
+    descricao = descricao,
+    descricao_completa = descricao_completa,
+    modalidade = modalidade,
+    publico_alvo = publico_alvo,
+    valor_total = valor_total,
+    valor_teto = valor_teto,
+    moeda = moeda,
+    data_publicacao = data_publicacao,
+    data_abertura = data_abertura,
+    data_limite = data_limite,
+    fluxo_continuo = if (fluxo_cont) TRUE else NA,
+    status_oficial = status_oficial,
+    observacoes = if (length(obs_parts)) paste(obs_parts, collapse = " ") else NA_character_,
+    texto_bruto = raw_txt,
+    now = now
+  )
+}
+
+collect_secti_bahia <- function(source_row, max_pages = 1, max_records = 15, use_ai = FALSE, log_path = NULL) {
+  sid <- "secti_bahia"
+  url <- br_source_url(source_row, sid)
+  now <- br_now()
+  fx <- br_fetch(url, log_path)
+  if (!fx$ok) return(br_acquisition_failure(sid, fx, url, log_path))
+
+  if (!secti_is_official_host(fx$final_url)) {
+    diag <- make_source_diagnostics("erro_parser",
+                                    mensagem = sprintf("Host nao vinculado ao dominio oficial ba.gov.br/secti: %s", fx$final_url),
+                                    url_final = fx$final_url, http_status = fx$http_status %||% 200L, latencia_s = fx$latency)
+    return(br_result(sid, br_empty_records(), diag, 1L, fx$final_url))
+  }
+
+  root <- .secti_root_url(fx$final_url)
+  n_pages_fetched <- 1L
+  cand_frames <- list(parse_secti_listing_links(fx$text, fx$final_url, secao = "home"))
+
+  # Endpoints oficiais de descoberta do portal Drupal SECTI-BA
+  listing_endpoints <- list(
+    list(url = paste0(root, "/transparencia-ativa"), parser = "links", secao = "transparencia"),
+    list(url = paste0(root, "/editais"), parser = "links", secao = "editais"),
+    list(url = paste0(root, "/busca?search_api_fulltext=chamamento"), parser = "search", secao = "busca_chamamento"),
+    list(url = paste0(root, "/busca?search_api_fulltext=edital"), parser = "search", secao = "busca_edital")
+  )
+  for (ep in listing_endpoints) {
+    fe <- br_fetch(ep$url, log_path)
+    n_pages_fetched <- n_pages_fetched + 1L
+    if (!fe$ok) next
+    parsed <- if (identical(ep$parser, "search")) {
+      parse_secti_search_cards(fe$text, fe$final_url)
+    } else {
+      parse_secti_listing_links(fe$text, fe$final_url, secao = ep$secao)
+    }
+    if (nrow(parsed) > 0L) cand_frames[[length(cand_frames) + 1L]] <- parsed
+  }
+
+  cands <- dplyr::bind_rows(cand_frames)
+  if (nrow(cands) > 0L) {
+    cands <- cands[!duplicated(.secti_canon_vec(cands$url)), , drop = FALSE]
+    # Prioriza editais/chamamentos recentes e o programa INOVATEC antes de selecoes historicas
+    prio <- ifelse(grepl("202[5-9]|edital-de-chamamento|inovatec", cands$url, ignore.case = TRUE), 1L,
+            ifelse(grepl("edital|chamada", cands$url, ignore.case = TRUE), 2L, 3L))
+    cands <- cands[order(prio), , drop = FALSE]
+  }
+
+  if (nrow(cands) == 0L) {
+    diag <- make_source_diagnostics("vazio_confirmado", n_candidatos = 0L, n_aceitos = 0L,
+                                    http_status = fx$http_status %||% 200L, url_final = fx$final_url,
+                                    latencia_s = fx$latency, paginas = n_pages_fetched,
+                                    mensagem = "Nenhuma chamada publica ou edital ativo/listado no portal SECTI Bahia.")
+    return(br_result(sid, br_empty_records(), diag, n_pages_fetched, fx$final_url))
+  }
+
+  max_det <- max(1L, min(as.integer(max_records %||% 15L), 15L))
+  recs <- list(); rejeitados <- character(); n_det <- 0L; det_fail <- 0L
+
+  for (i in seq_len(min(nrow(cands), max_det))) {
+    cd <- cands[i, ]
+    n_det <- n_det + 1L
+    n_pages_fetched <- n_pages_fetched + 1L
+    fd <- br_fetch(cd$url, log_path)
+    if (!fd$ok) {
+      det_fail <- det_fail + 1L
+      rejeitados <- c(rejeitados, "detalhe_indisponivel")
+      next
+    }
+    det <- parse_secti_detail(fd$text, fd$final_url, now = now)
+    if (!isTRUE(det$ok)) {
+      rejeitados <- c(rejeitados, det$reject_reason %||% "rejeitado")
+      next
+    }
+
+    prov <- list(
+      make_provenance("titulo", det$titulo, fd$final_url, det$titulo, "html:h1.field--name-title", "oficial", now),
+      make_provenance("link_pdf", det$link_pdf, fd$final_url, det$link_pdf, "html:a[href$='.pdf']", "oficial", now),
+      make_provenance("data_publicacao", det$data_publicacao, fd$final_url, as.character(det$data_publicacao), "html:cronograma/publicado", "oficial", now),
+      make_provenance("data_limite", det$data_limite, fd$final_url, as.character(det$data_limite), "html:cronograma envio proposta", "oficial", now),
+      make_provenance("valor_teto", det$valor_teto, fd$final_url, as.character(det$valor_teto), "regex:brl", "oficial", now),
+      make_provenance("status_oficial", det$status_oficial, fd$final_url, det$status_oficial, "html:cronograma/status", "oficial", now)
+    )
+
+    recs[[length(recs) + 1L]] <- br_record(
+      fonte = sid,
+      entidade = "Secretaria de Ci\u00eancia, Tecnologia e Inova\u00e7\u00e3o da Bahia",
+      nome_fonte = "SECTI-BA",
+      titulo = det$titulo,
+      link_origem = fx$final_url,
+      link_detalhe = fd$final_url,
+      link_pdf = det$link_pdf,
+      descricao = det$descricao,
+      descricao_completa = det$descricao_completa,
+      tipo_oportunidade = "edital",
+      modalidade = det$modalidade,
+      publico_alvo = det$publico_alvo,
+      valor_total = det$valor_total,
+      valor_teto = det$valor_teto,
+      moeda = det$moeda,
+      data_publicacao = det$data_publicacao,
+      data_abertura = det$data_abertura,
+      data_limite = det$data_limite,
+      status_oficial = det$status_oficial,
+      fluxo_continuo = det$fluxo_continuo,
+      id_chamada = det$id_chamada,
+      observacoes = det$observacoes,
+      texto_bruto = det$texto_bruto,
+      pagina = 1L,
+      provenance = prov,
+      detalhe_ok = TRUE,
+      now = now
+    )
+  }
+
+  raw_df <- if (length(recs) > 0L) dplyr::bind_rows(recs) else br_empty_records()
+  fin <- br_finalize(raw_df, max_records, rejeitados)
+  all_rej <- fin$rejeitados %||% rejeitados
+  state <- if (fin$n_aceitos > 0L) {
+    if (det_fail > 0L) "parcial" else "sucesso"
+  } else {
+    "vazio_confirmado"
+  }
+  diag <- make_source_diagnostics(
+    state,
+    n_candidatos = nrow(cands),
+    n_aceitos = fin$n_aceitos,
+    n_rejeitados = length(all_rej),
+    motivos_rejeicao = all_rej,
+    http_status = fx$http_status %||% 200L,
+    url_final = fx$final_url,
+    latencia_s = fx$latency,
+    truncado = fin$truncado,
+    paginas = n_pages_fetched,
+    mensagem = sprintf("SECTI-BA: %d candidato(s), %d detalhe(s) consultado(s), %d aceito(s), %d falha(s).",
+                       nrow(cands), n_det, fin$n_aceitos, det_fail)
+  )
+  br_result(sid, fin$records, diag, n_pages_fetched, fx$final_url)
+}
+register_collector("secti_bahia", collect_secti_bahia, "SECTI Bahia: editais e chamamentos de CT&I e INOVATEC em www.ba.gov.br/secti/")

@@ -46,7 +46,7 @@ keyword_overlap_score <- function(text, keywords) {
 # Tokens proibidos nos chips/score (BUG-04/MH-01): anos, números, siglas sem semântica
 .banned_match_tokens <- c(
   "2022", "2023", "2024", "2025", "2026", "2027", "2028", "2029", "2030",
-  "cnpq", "capes", "finep", "fapesb", "fapes", "confap", "daad", "embrapii",
+  "cnpq", "capes", "finep", "fapesb", "secti", "secti-ba", "fapes", "confap", "daad", "embrapii",
   "erc", "undp", "petrobras", "sigitec", "humboldt", "nsf", "doe", "horizon"
 )
 

@@ -1080,7 +1080,7 @@ validate_ai_schema <- function(parsed_json) {
 
   # Palavras-chave: exatamente 5; token years/números/agências são removidos
   agency_tokens <- tolower(c(
-    "cnpq", "capes", "finep", "fapesb", "fapes", "confap", "daad", "embrapii",
+    "cnpq", "capes", "finep", "fapesb", "secti", "secti-ba", "secti bahia", "fapes", "confap", "daad", "embrapii",
     "horizon europe", "erc", "undp", "petrobras", "sigitec", "world bank",
     "banco mundial", "humboldt", "nsf", "doe", "economia", "mdic"
   ))

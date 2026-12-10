@@ -20619,3 +20619,7 @@
 [2026-12-03 20:25:43] [INFO] [faperj] sucesso: 1 registro(s) processado(s)
 [2026-12-03 20:25:46] [WARN] Exportação XLSX gerada com truncamento de textos acima de 32.000 caracteres.
 [2026-12-03 20:25:46] [INFO] Fim da coleta oficial. 44 fontes processadas. 176 registros adicionados nesta rodada. 540 registros na base.
+[2026-12-10 14:35:53] [INFO] Início da coleta oficial.
+[2026-12-10 14:36:20] [INFO] Fonte em processamento: secti_bahia | https://www.ba.gov.br/secti/
+[2026-12-10 14:36:20] [INFO] [secti_bahia] sucesso: 4 registro(s) processado(s). SECTI-BA: 5 candidato(s), 5 detalhe(s) consultado(s), 4 aceito(s), 0 falha(s).
+[2026-12-10 14:36:21] [INFO] Fim da coleta oficial. 1 fontes processadas. 4 registros adicionados nesta rodada. 541 registros na base.

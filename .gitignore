@@ -79,7 +79,15 @@ scratch_*/
 # Browser test profiles & screenshots
 scratch_edge_profile*/
 *.png
+.playwright-mcp/
 
 # Backups/recuperacoes locais do banco (dados pessoais)
 backups/
 scratch/qa/out/
+
+# Manuais de usuário e capturas
+docs/FLUXO_USUARIO_*.md
+docs/Manual do Usuário*.docx
+docs/Manual do Usuário*.pdf
+docs/img/
+docs/~$*.docx
