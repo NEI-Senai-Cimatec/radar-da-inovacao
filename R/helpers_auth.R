@@ -3,7 +3,9 @@
 # Desenvolvedores / Diretoria: Acesso total (inclui 'Atualizar base', 'Buscas salvas', 'Logs')
 # Usuários normais: Visualização e busca de editais ('Resultados', 'Por financiador')
 
-`%||%` <- function(a, b) if (is.null(a)) b else a
+if (!exists("%||%", mode = "function")) {
+  `%||%` <- function(a, b) if (is.null(a)) b else a
+}
 
 # Obtém as configurações do Supabase a partir das variáveis de ambiente
 supabase_get_config <- function() {
@@ -1207,7 +1209,7 @@ render_login_overlay <- function(error_msg = NULL, success_msg = NULL, initial_m
       htmltools::tags$div("SENAI CIMATEC"),
       htmltools::tags$div("Superintendência de Planejamento e Novos Negócios"),
       htmltools::tags$div("NEI - Núcleo de Economia Industrial"),
-      htmltools::tags$div("Radar da Inovação")
+      htmltools::tags$div("RADAR DA OPORTUNIDADE")
     ),
     htmltools::tags$div(
       class = "auth-footer-logos",
@@ -1219,7 +1221,7 @@ render_login_overlay <- function(error_msg = NULL, success_msg = NULL, initial_m
       # Cabeçalho com a marca do Radar da Inovação
       htmltools::tags$div(
         class = "auth-header",
-        htmltools::tags$img(src = radar_logo_src, class = "auth-logo-img auth-logo-radar", alt = "Radar da Inovação - Plataforma de Inteligência de Fomento à P&D+I")
+        htmltools::tags$img(src = radar_logo_src, class = "auth-logo-img auth-logo-radar", alt = "RADAR DA OPORTUNIDADE - Plataforma de Inteligência em Fomento à Ciência, Tecnologia, Inovação e Negócios do Ecossistema SENAI CIMATEC")
       ),
       
       # Alerta se o Supabase não estiver configurado no .Renviron
@@ -1824,14 +1826,16 @@ render_header_user_bar <- function(user, is_dev = FALSE, drive_status = "idle", 
   htmltools::tags$div(
     style = "display: flex; align-items: center; gap: 0.75rem;",
     
-    # Widget de Status de Sincronização
-    htmltools::tags$button(
-      id = "btn_header_status",
-      class = sprintf("btn header-status-widget %s", status_info$class),
-      onclick = "Shiny.setInputValue('click_header_status', Math.random(), {priority: 'event'})",
-      htmltools::tags$i(class = sprintf("fa fa-%s", status_info$icon)),
-      htmltools::tags$span(class = "status-label", style = "margin-left: 6px;", status_info$label)
-    ),
+    # Widget de Status de Sincronização (exibido para perfil gestor/dev ou durante coleta ativa)
+    if (isTRUE(is_dev) || isTRUE(scraping_status == "running")) {
+      htmltools::tags$button(
+        id = "btn_header_status",
+        class = sprintf("btn header-status-widget %s", status_info$class),
+        onclick = "Shiny.setInputValue('click_header_status', Math.random(), {priority: 'event'})",
+        htmltools::tags$i(class = sprintf("fa fa-%s", status_info$icon)),
+        htmltools::tags$span(class = "status-label", style = "margin-left: 6px;", status_info$label)
+      )
+    },
     
     # Perfil do Usuário Logado
     htmltools::tags$div(
@@ -1877,7 +1881,7 @@ show_reset_password_modal <- function(session, access_token = "", is_logged_in =
           ),
           htmltools::tags$div(
             htmltools::tags$h4(style = "margin: 0; color: #004691; font-weight: 700; font-size: 1.2rem;", "🔑 Criar Nova Senha"),
-            htmltools::tags$span(style = "font-size: 0.8rem; color: #64748b;", "Radar da Inovação — SENAI CIMATEC")
+            htmltools::tags$span(style = "font-size: 0.8rem; color: #64748b;", "RADAR DA OPORTUNIDADE — SENAI CIMATEC")
           )
         ),
         htmltools::tags$div(
@@ -1913,7 +1917,7 @@ show_reset_password_modal <- function(session, access_token = "", is_logged_in =
         style = "padding: 8px 0;",
         htmltools::tags$p(
           style = "color: #334155; font-size: 0.95rem; margin-bottom: 16px; line-height: 1.5;",
-          "Defina uma nova senha para sua conta institucional no Radar da Inovação. A nova senha deve conter no mínimo 6 caracteres."
+          "Defina uma nova senha para sua conta institucional no RADAR DA OPORTUNIDADE. A nova senha deve conter no mínimo 6 caracteres."
         ),
         shiny::uiOutput("modal_reset_password_error_ui"),
         htmltools::tags$div(

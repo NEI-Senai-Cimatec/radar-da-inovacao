@@ -630,14 +630,24 @@ seed_sources <- function(conn) {
 }
 
 seed_profile <- function(conn) {
+  kw_str <- if (exists("CIMATEC_INSTITUTIONAL_KEYWORDS")) {
+    paste(CIMATEC_INSTITUTIONAL_KEYWORDS, collapse = "; ")
+  } else {
+    "inteligencia artificial; computacao quantica; hidrogenio verde; industria 4.0; bolsadepesquisa; catedra; mestrado; doutorado"
+  }
+  area_str <- if (exists("CIMATEC_INSTITUTIONAL_AREAS")) {
+    paste(CIMATEC_INSTITUTIONAL_AREAS, collapse = "; ")
+  } else {
+    "Inteligência Artificial e Ciência de Dados; Tecnologias Quânticas; Ensino Superior, Bolsas, Cátedras e Pós-Graduação"
+  }
   profile <- tibble::tibble(
     id = 1L,
     nome_usuario = "Usuário",
     instituicao = "SENAI CIMATEC",
-    palavras_chave_preferidas = "quântica; tecnologia quântica; comunicação quântica; sensores quânticos; computação quântica",
-    areas_preferidas = "Tecnologias Quânticas; Comunicação Quântica; Sensores Quânticos; Computação Quântica",
+    palavras_chave_preferidas = kw_str,
+    areas_preferidas = area_str,
     paises_preferidos = "Brasil; União Europeia; Estados Unidos; Canadá",
-    financiadores_preferidos = "CNPq; CAPES; FINEP; FAPESB; Horizon Europe; ERC",
+    financiadores_preferidos = "CNPq; CAPES; FINEP; FAPESB; SECTI-BA; Horizon Europe; ERC",
     tipos_oportunidade_preferidos = "grant; edital; fellowship; scholarship",
     elegibilidade_preferida = "ICTs; universidades; pesquisadores; empresas",
     updated_at = as.character(Sys.time())
@@ -661,15 +671,25 @@ seed_saved_searches <- function(conn) {
   DBI::dbWriteTable(conn, "buscas_salvas", searches, append = TRUE)
 }
 
-# Garante as buscas salvas oficiais por campus (idempotente, SQLite e Postgres)
+# Garante as buscas salvas oficiais do ecossistema SENAI CIMATEC (idempotente, SQLite e Postgres)
 ensure_campus_saved_searches <- function(conn) {
   if (!exists("CAMPUS_SEARCH_QUERIES")) return(invisible(FALSE))
-  existentes <- tryCatch(db_qry(conn, "SELECT nome_busca FROM buscas_salvas")$nome_busca, error = function(e) NULL)
-  if (is.null(existentes)) return(invisible(FALSE))
+  existentes_df <- tryCatch(db_qry(conn, "SELECT nome_busca, query_text FROM buscas_salvas"), error = function(e) NULL)
+  if (is.null(existentes_df)) return(invisible(FALSE))
   for (nm in names(CAMPUS_SEARCH_QUERIES)) {
-    nome <- if (grepl("^SENAI", nm)) nm else paste("Campus", nm)
-    if (!nome %in% existentes) {
-      try(save_named_search(conn, nome, CAMPUS_SEARCH_QUERIES[[nm]], "{}", 1L), silent = TRUE)
+    nome <- if (grepl("^SENAI", nm)) {
+      nm
+    } else if (identical(nm, "Universidade")) {
+      "Universidade SENAI CIMATEC"
+    } else {
+      paste("Campus", nm)
+    }
+    q_new <- CAMPUS_SEARCH_QUERIES[[nm]]
+    idx <- which(existentes_df$nome_busca == nome)
+    if (length(idx) == 0L) {
+      try(save_named_search(conn, nome, q_new, "{}", 1L), silent = TRUE)
+    } else if (nm %in% c("SENAI CIMATEC (amplo)", "Universidade") && !identical(existentes_df$query_text[[idx[[1L]]]], q_new)) {
+      try(db_exec(conn, "UPDATE buscas_salvas SET query_text = ? WHERE nome_busca = ?", params = list(q_new, nome)), silent = TRUE)
     }
   }
   invisible(TRUE)
@@ -1228,7 +1248,7 @@ save_search_record <- function(conn, query_text, filters_json = "{}") {
   db_exec(conn, "INSERT INTO historico_buscas (query_text, filtros_json, executed_at) VALUES (?, ?, ?)", params = list(query_text, filters_json, as.character(Sys.time())))
 }
 
-save_named_search <- function(conn, nome_busca, query_text, payload_avancado = "{}", alerta_ativo = 0L) {
+save_named_search <- function(conn, nome_busca, query_text, payload_avancado = "{}", alerta_ativo = 0L, campus = NULL) {
   db_exec(conn, "INSERT INTO buscas_salvas (nome_busca, query_text, payload_avancado, alerta_ativo, created_at, last_run_at) VALUES (?, ?, ?, ?, ?, ?)", params = list(nome_busca, query_text, payload_avancado, as.integer(alerta_ativo), as.character(Sys.time()), as.character(Sys.time())))
 }
 

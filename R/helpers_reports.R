@@ -125,7 +125,7 @@ generate_weekly_bulletin <- function(conn, reference_date = Sys.Date()) {
   <div style='font-family: system-ui, sans-serif; color: #0f172a; max-width: 900px; margin: 0 auto; padding: 20px; background: #ffffff; border-radius: 8px;'>
     <div style='border-bottom: 3px solid #004691; padding-bottom: 15px; margin-bottom: 20px;'>
       <h1 style='color: #004691; margin: 0; font-size: 1.75rem;'>📰 BOLETIM SEMANAL DE OPORTUNIDADES</h1>
-      <p style='color: #64748b; margin: 5px 0 0 0;'>Radar da Inovação — Núcleo Naval & Offshore de PD&I | %s a %s</p>
+      <p style='color: #64748b; margin: 5px 0 0 0;'>RADAR DA OPORTUNIDADE — Ecossistema SENAI CIMATEC | %s a %s</p>
     </div>
     <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 15px; margin-bottom: 25px;'>
       <strong>Total de Oportunidades no Período:</strong> %d editais e chamadas identificadas

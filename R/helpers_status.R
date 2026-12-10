@@ -45,47 +45,58 @@ normalize_status_oficial <- function(x) {
   out
 }
 
-# Instante-limite: usa a hora publicada quando existir; senão, fim do dia (23:59:59).
-parse_deadline_instant <- function(x) {
+# Parser vetorizado de instantes (prazo limite ou abertura) preservando fallback para parse_date_safe.
+.parse_status_instant_vec <- function(x, default_time = " 23:59:59", try_dmy_hms = TRUE) {
   x <- as.character(x %||% NA_character_)
-  out <- as.POSIXct(rep(NA_real_, length(x)), origin = "1970-01-01", tz = STATUS_TZ)
-  for (i in seq_along(x)) {
-    xi <- trimws(x[[i]])
-    if (is.na(xi) || !nzchar(xi)) next
-    has_time <- grepl("[0-9]{1,2}:[0-9]{2}", xi)
-    if (has_time) {
-      p <- suppressWarnings(lubridate::ymd_hms(xi, quiet = TRUE, tz = STATUS_TZ))
-      if (is.na(p)) p <- suppressWarnings(lubridate::ymd_hm(xi, quiet = TRUE, tz = STATUS_TZ))
-      if (is.na(p)) p <- suppressWarnings(lubridate::dmy_hms(xi, quiet = TRUE, tz = STATUS_TZ))
-      if (is.na(p)) p <- suppressWarnings(lubridate::dmy_hm(xi, quiet = TRUE, tz = STATUS_TZ))
-      if (!is.na(p)) { out[[i]] <- p; next }
+  n <- length(x)
+  out <- as.POSIXct(rep(NA_real_, n), origin = "1970-01-01", tz = STATUS_TZ)
+  if (n == 0L) return(out)
+
+  xi <- trimws(x)
+  non_empty <- which(!is.na(xi) & nzchar(xi))
+  if (length(non_empty) == 0L) return(out)
+
+  vals <- xi[non_empty]
+  has_time <- grepl("[0-9]{1,2}:[0-9]{2}", vals)
+  if (any(has_time)) {
+    ht_idx <- which(has_time)
+    ht_vals <- vals[ht_idx]
+    p <- suppressWarnings(lubridate::ymd_hms(ht_vals, quiet = TRUE, tz = STATUS_TZ))
+    miss <- is.na(p)
+    if (any(miss)) p[miss] <- suppressWarnings(lubridate::ymd_hm(ht_vals[miss], quiet = TRUE, tz = STATUS_TZ))
+    if (isTRUE(try_dmy_hms)) {
+      miss <- is.na(p)
+      if (any(miss)) p[miss] <- suppressWarnings(lubridate::dmy_hms(ht_vals[miss], quiet = TRUE, tz = STATUS_TZ))
     }
-    d <- parse_date_safe(xi)
-    if (length(d) && !is.na(d[[1]])) {
-      out[[i]] <- as.POSIXct(paste0(format(d[[1]], "%Y-%m-%d"), " 23:59:59"), tz = STATUS_TZ)
+    miss <- is.na(p)
+    if (any(miss)) p[miss] <- suppressWarnings(lubridate::dmy_hm(ht_vals[miss], quiet = TRUE, tz = STATUS_TZ))
+    ok_ht <- !is.na(p)
+    if (any(ok_ht)) {
+      out[non_empty[ht_idx[ok_ht]]] <- p[ok_ht]
+    }
+  }
+
+  need_date <- non_empty[is.na(out[non_empty])]
+  if (length(need_date) > 0L) {
+    d <- parse_date_safe(xi[need_date])
+    ok_d <- !is.na(d)
+    if (any(ok_d)) {
+      out[need_date[ok_d]] <- as.POSIXct(
+        paste0(format(d[ok_d], "%Y-%m-%d"), default_time),
+        tz = STATUS_TZ
+      )
     }
   }
   out
 }
 
+# Instante-limite: usa a hora publicada quando existir; senão, fim do dia (23:59:59).
+parse_deadline_instant <- function(x) {
+  .parse_status_instant_vec(x, default_time = " 23:59:59", try_dmy_hms = TRUE)
+}
+
 parse_opening_instant <- function(x) {
-  x <- as.character(x %||% NA_character_)
-  out <- as.POSIXct(rep(NA_real_, length(x)), origin = "1970-01-01", tz = STATUS_TZ)
-  for (i in seq_along(x)) {
-    xi <- trimws(x[[i]])
-    if (is.na(xi) || !nzchar(xi)) next
-    if (grepl("[0-9]{1,2}:[0-9]{2}", xi)) {
-      p <- suppressWarnings(lubridate::ymd_hms(xi, quiet = TRUE, tz = STATUS_TZ))
-      if (is.na(p)) p <- suppressWarnings(lubridate::ymd_hm(xi, quiet = TRUE, tz = STATUS_TZ))
-      if (is.na(p)) p <- suppressWarnings(lubridate::dmy_hm(xi, quiet = TRUE, tz = STATUS_TZ))
-      if (!is.na(p)) { out[[i]] <- p; next }
-    }
-    d <- parse_date_safe(xi)
-    if (length(d) && !is.na(d[[1]])) {
-      out[[i]] <- as.POSIXct(paste0(format(d[[1]], "%Y-%m-%d"), " 00:00:00"), tz = STATUS_TZ)
-    }
-  }
-  out
+  .parse_status_instant_vec(x, default_time = " 00:00:00", try_dmy_hms = FALSE)
 }
 
 .resolve_now <- function(today = NULL, now = NULL) {
@@ -149,15 +160,73 @@ derive_status <- function(data_limite = NA, data_abertura = NA, texto_bruto = ""
   n <- max(length(data_limite), length(data_abertura), length(status_oficial),
            length(fluxo_continuo), 1L)
   if (length(data_limite) == 0L && length(data_abertura) == 0L) n <- 1L
-  dl <- .recycle(as.character(data_limite), n)
-  ab <- .recycle(as.character(data_abertura), n)
-  so <- .recycle(as.character(status_oficial), n)
+  dl_raw <- .recycle(as.character(data_limite), n)
+  ab_raw <- .recycle(as.character(data_abertura), n)
+  so_raw <- .recycle(as.character(status_oficial), n)
   fc <- .recycle(as.logical(fluxo_continuo), n)
   fc[is.na(fc)] <- FALSE
-  vapply(seq_len(n), function(i) {
-    derive_status_one(dl[[i]], ab[[i]], today = today, status_oficial = so[[i]],
-                      fluxo_continuo = fc[[i]], now = now)
-  }, character(1))
+
+  nw <- .resolve_now(today, now)
+  nw_day <- as.POSIXct(format(nw, "%Y-%m-%d"), tz = STATUS_TZ)
+  off <- normalize_status_oficial(so_raw)
+  dl <- parse_deadline_instant(dl_raw)
+  ab <- parse_opening_instant(ab_raw)
+
+  out <- rep(NA_character_, n)
+  m1 <- !is.na(off) & off %in% c("cancelado", "suspenso")
+  out[m1] <- off[m1]
+
+  rem <- is.na(out)
+  m2 <- rem & !is.na(off) & off == "encerrado"
+  out[m2] <- "encerrado"
+
+  rem <- is.na(out)
+  m3 <- rem & !is.na(off) & off == "em_julgamento"
+  out[m3] <- "em_julgamento"
+
+  rem <- is.na(out)
+  m4 <- rem & !is.na(ab) & (ab > nw)
+  out[m4] <- "em_breve"
+
+  rem <- is.na(out)
+  m5 <- rem & !is.na(off) & off == "em_breve" & (is.na(dl) | dl > nw) & is.na(ab)
+  out[m5] <- "em_breve"
+
+  rem <- is.na(out)
+  m6 <- rem & !is.na(dl)
+  if (any(m6)) {
+    m6_exp <- m6 & (dl < nw)
+    out[m6_exp] <- "encerrado"
+
+    m6_ok <- m6 & !(dl < nw)
+    if (any(m6_ok)) {
+      dl_days <- as.POSIXct(format(dl[m6_ok], "%Y-%m-%d"), tz = STATUS_TZ)
+      dias <- as.numeric(difftime(dl_days, nw_day, units = "days"))
+      idx_ok <- which(m6_ok)
+      urg <- !is.na(dias) & dias <= STATUS_URGENT_DAYS
+      out[idx_ok[urg]] <- "encerrando"
+      out[idx_ok[!urg]] <- "aberto"
+    }
+  }
+
+  rem <- is.na(out)
+  m7 <- rem & fc
+  out[m7] <- "aberto"
+
+  rem <- is.na(out)
+  m8 <- rem & !is.na(off) & off %in% c("aberto", "encerrando")
+  out[m8] <- "aberto"
+
+  rem <- is.na(out)
+  m9 <- rem & !is.na(off) & off == "em_breve"
+  out[m9] <- "em_breve"
+
+  rem <- is.na(out)
+  m10 <- rem & !is.na(off) & off == "encerrado"
+  out[m10] <- "encerrado"
+
+  out[is.na(out)] <- "desconhecido"
+  out
 }
 
 derive_status_vec <- function(data_limite = NA, data_abertura = NA, texto_bruto = "", today = NULL,

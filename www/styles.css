@@ -340,30 +340,136 @@ body {
 
 /* Barra de Score de Aderência */
 .score-wrap {
-  min-width: 130px;
+  min-width: 120px;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.28rem;
+}
+
+.score-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .score-bar {
   width: 100%;
   background-color: #e2e8f0;
   border-radius: 999px;
-  height: 8px;
+  height: 7px;
   overflow: hidden;
 }
 
 .score-bar-fill {
-  background: linear-gradient(90deg, #004691 0%, #0056b3 100%);
+  background: linear-gradient(90deg, #004691 0%, #2563eb 100%);
   height: 100%;
   border-radius: 999px;
 }
 
+.adherence-high .score-bar-fill {
+  background: linear-gradient(90deg, #059669 0%, #10b981 100%);
+}
+
+.adherence-med .score-bar-fill {
+  background: linear-gradient(90deg, #d97706 0%, #f59e0b 100%);
+}
+
 .score-label {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  color: #475569;
+  color: #1e293b;
+}
+
+.adherence-level-pill {
+  padding: 0.12rem 0.5rem !important;
+  font-size: 0.65rem !important;
+  line-height: 1.25 !important;
+}
+
+/* Destaque visual de prazos próximos e maior aderência na tabela */
+.deadline-urgent-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.deadline-date-strong {
+  font-weight: 700;
+  color: #b45309;
+}
+
+.deadline-urgent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background-color: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+  white-space: nowrap;
+}
+
+table.results-table-fixed tbody tr:has(.adherence-high) td:first-child {
+  box-shadow: inset 3px 0 0 #004691;
+}
+
+table.results-table-fixed tbody tr:has(.deadline-urgent-pill) {
+  background-color: #fffdf5 !important;
+}
+
+table.results-table-fixed tbody tr:has(.deadline-urgent-pill) td:first-child {
+  box-shadow: inset 3px 0 0 #d97706;
+}
+
+/* Hierarquia dos indicadores principais */
+.kpi-card-modern {
+  background: #ffffff !important;
+  border: 1px solid #dbeafe !important;
+  border-top: 3px solid #004691 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 2px 6px rgba(0, 70, 145, 0.05) !important;
+}
+
+.kpi-card-modern .value-box-title {
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #475569 !important;
+}
+
+.kpi-card-modern .value-box-value {
+  font-size: 1.7rem !important;
+  font-weight: 800 !important;
+  color: #004691 !important;
+}
+
+.kpi-card-modern.kpi-card-urgent {
+  border-top-color: #d97706 !important;
+  background: linear-gradient(180deg, #fffdf7 0%, #ffffff 100%) !important;
+}
+
+.kpi-card-modern.kpi-card-urgent .value-box-value {
+  color: #b45309 !important;
+}
+
+.sidebar-period-group {
+  margin-bottom: 0.9rem;
+}
+
+.sidebar-period-group .control-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+.sidebar-period-group .shiny-input-container {
+  margin-bottom: 0 !important;
 }
 
 /* Mini KPI Boxes */
@@ -1053,11 +1159,58 @@ body.authenticated .auth-overlay-backdrop {
 
 
 
-/* ─── Ocultação da aba Boletins & Relatórios (código preservado para reativação futura) ─── */
-.nav-link[data-value="boletins_relatorios"],
-.nav-item:has(> [data-value="boletins_relatorios"]),
-.tab-pane[data-value="boletins_relatorios"] {
-  display: none !important;
+/* Legenda discreta de leitura na aba Oportunidades */
+.opportunities-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 4px 0 10px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.opportunities-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.74rem;
+  color: #64748b;
+}
+
+/* Visão Geral — resumo executivo */
+.overview-banner {
+  background: linear-gradient(135deg, #004691 0%, #0f172a 100%);
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1rem;
+  border: none !important;
+}
+
+.overview-highlight-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.overview-highlight-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #004691;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.overview-highlight-item.is-urgent {
+  border-left-color: #d97706;
+  background: #fffdf5;
 }
 
 

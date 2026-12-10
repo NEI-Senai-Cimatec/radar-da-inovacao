@@ -21,6 +21,17 @@ profile_to_lists <- function(profile_row) {
 collect_interest_signature <- function(conn, current_query = "") {
   profile <- read_profile(conn)
   profile_lists <- profile_to_lists(profile)
+  # Se o perfil persistido ainda estiver só com o seed legado de quântica (ex.: Postgres),
+  # incorpora o vocabulário institucional do Ecossistema SENAI CIMATEC + Universidade.
+  is_legacy_quantum <- length(profile_lists$keywords) <= 6L &&
+    length(profile_lists$keywords) > 0L &&
+    all(grepl("quant", profile_lists$keywords))
+  if ((length(profile_lists$keywords) == 0L || is_legacy_quantum) && exists("CIMATEC_INSTITUTIONAL_KEYWORDS")) {
+    profile_lists$keywords <- unique(normalize_text(c(profile_lists$keywords, CIMATEC_INSTITUTIONAL_KEYWORDS)))
+    if (exists("CIMATEC_INSTITUTIONAL_AREAS")) {
+      profile_lists$areas <- unique(normalize_text(c(profile_lists$areas, CIMATEC_INSTITUTIONAL_AREAS)))
+    }
+  }
   history <- if (is.null(conn)) data.frame(query_text = character()) else DBI::dbGetQuery(conn, "SELECT query_text FROM historico_buscas ORDER BY executed_at DESC LIMIT 10")
   history_terms <- unique(unlist(lapply(history$query_text, extract_query_terms)))
   current_terms <- extract_query_terms(current_query)

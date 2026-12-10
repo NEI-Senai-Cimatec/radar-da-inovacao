@@ -548,11 +548,11 @@ dt_prazo_column_def <- function(targets) {
         if (window.jQuery && jQuery.fn && jQuery.fn.dataTable && jQuery.fn.dataTable.ext && jQuery.fn.dataTable.ext.type && !jQuery.fn.dataTable.ext.type.order['prazo-ymd-asc']) {
           var parseYmd = function(val) {
             if (typeof val === 'number' && !isNaN(val)) return val;
-            var s = String(val || '').replace(/<[^>]*>/g, '').trim();
+            var s = String(val || '').replace(/<[^>]*>/g, ' ').trim();
             if (!s || s === '-') return 99999999;
-            var mBr = s.match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/);
+            var mBr = s.match(/(\\d{2})\\/(\\d{2})\\/(\\d{4})/);
             if (mBr) return parseInt(mBr[3], 10) * 10000 + parseInt(mBr[2], 10) * 100 + parseInt(mBr[1], 10);
-            var mIso = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+            var mIso = s.match(/(\\d{4})-(\\d{2})-(\\d{2})/);
             if (mIso) return parseInt(mIso[1], 10) * 10000 + parseInt(mIso[2], 10) * 100 + parseInt(mIso[3], 10);
             var n = parseInt(s, 10);
             return isNaN(n) ? 99999999 : n;
@@ -638,9 +638,69 @@ dt_status_column_def <- function(targets) {
   )
 }
 
+adherence_band_info <- function(score) {
+  sc <- round(pmax(pmin(suppressWarnings(as.numeric(score %||% 0)), 100), 0))
+  sc[is.na(sc)] <- 0
+  # Faixas respeitando ADHERENCE_LEVEL_CUTS (helpers_ai.R): Baixa < 30 <= Média < 55 <= Alta
+  lvl <- ifelse(sc >= 55, "Alta", ifelse(sc >= 30, "Média", "Baixa"))
+  badge_cls <- ifelse(sc >= 55, "badge-soft-open", ifelse(sc >= 30, "badge-soft-warning", "badge-soft-neutral"))
+  row_cls <- ifelse(sc >= 55, "adherence-high", ifelse(sc >= 30, "adherence-med", "adherence-low"))
+  list(score = sc, level = lvl, badge_cls = badge_cls, row_cls = row_cls)
+}
+
 score_bar_html <- function(score) {
-  score <- round(pmax(pmin(score %||% 0, 100), 0))
-  sprintf("<div class='score-wrap'><div class='score-bar'><div class='score-bar-fill' style='width:%s%%;'></div></div><div class='score-label'>%s</div></div>", score, score)
+  info <- adherence_band_info(score)
+  sc <- info$score[[1L]]
+  sprintf(
+    "<div class='score-wrap %s' title='Percentual calculado de aderência (%s%%) — Faixas: Baixa (<30%%), Média (30%%–54%%), Alta (>=55%%)'><div class='score-top-row'><span class='score-label'>%s%%</span><span class='status-badge adherence-level-pill %s'>%s</span></div><div class='score-bar'><div class='score-bar-fill' style='width:%s%%;'></div></div></div>",
+    info$row_cls[[1L]], sc, sc, info$badge_cls[[1L]], info$level[[1L]], sc
+  )
+}
+
+dt_adherence_column_def <- function(targets) {
+  list(
+    targets = targets,
+    type = "num",
+    render = DT::JS("
+      function(data, type, row, meta) {
+        if (type === 'sort' || type === 'type') {
+          var s = String(data || '').replace(/<[^>]*>/g, ' ').trim();
+          var m = s.match(/(\\d+)\\s*%/);
+          if (m) return parseInt(m[1], 10);
+          var n = parseFloat(s);
+          return isNaN(n) ? 0 : n;
+        }
+        return data;
+      }
+    ")
+  )
+}
+
+format_deadline_cell_html <- function(data_limite, derived_status = NULL) {
+  n <- length(data_limite)
+  if (!n) return(character())
+  formatted <- format_date_br(data_limite)
+  st <- if (is.null(derived_status)) rep("", n) else tolower(as.character(derived_status))
+  dl <- parse_date_safe(data_limite)
+  today <- status_today()
+  vapply(seq_len(n), function(i) {
+    lbl <- formatted[[i]]
+    d_i <- dl[[i]]
+    is_urgent <- identical(st[[i]], "encerrando") ||
+      (!is.na(d_i) && d_i >= today && as.integer(d_i - today) <= 14L)
+    if (isTRUE(is_urgent)) {
+      days_left <- if (!is.na(d_i)) as.integer(d_i - today) else NA_integer_
+      tag_txt <- if (!is.na(days_left) && days_left == 0L) "Hoje"
+                 else if (!is.na(days_left) && days_left > 0L) sprintf("Em %dd", days_left)
+                 else "Próximo"
+      sprintf(
+        "<span class='deadline-urgent-wrap'><span class='deadline-date-strong'>%s</span><span class='deadline-urgent-pill' title='Prazo próximo (até 14 dias)'><i class='fa fa-clock'></i> %s</span></span>",
+        lbl, tag_txt
+      )
+    } else {
+      lbl
+    }
+  }, character(1))
 }
 
 make_click_button <- function(id_value, label = "Rastrear", class = "btn btn-sm btn-outline-primary action-link-btn") {
@@ -657,11 +717,11 @@ make_view_button <- function(id_value, label = "🔍", class = "btn btn-sm btn-o
   )
 }
 
-# Ações da linha: apenas "Visualizar" (o botão "Rastrear" foi removido).
+# Ações da linha: apenas "Consultar" (abre o detalhe completo da oportunidade).
 # O argumento can_track é mantido só por compatibilidade e é ignorado.
 make_actions_html <- function(id_value, can_track = FALSE) {
   btn_view <- sprintf(
-    "<button class='btn btn-sm btn-outline-primary action-view-btn' style='padding: 2px 8px; font-size: 0.75rem;' onclick=\"Shiny.setInputValue('row_view', {id: '%s', nonce: Math.random()}, {priority: 'event'})\"><i class='fa fa-eye'></i> Visualizar</button>",
+    "<button class='btn btn-sm btn-outline-primary action-view-btn' style='padding: 2px 10px; font-size: 0.75rem;' onclick=\"Shiny.setInputValue('row_view', {id: '%s', nonce: Math.random()}, {priority: 'event'})\"><i class='fa fa-eye'></i> Consultar</button>",
     id_value
   )
   sprintf("<div style='display: flex; gap: 4px; white-space: nowrap;'>%s</div>", btn_view)
@@ -1189,6 +1249,8 @@ campus_badge_html <- function(campus_str) {
       "<span class='badge' style='background-color:#d97706; color:white; font-size:0.75rem; margin-right:3px;'><img src='logos/logo.png' alt='CIMATEC' style='height:12px; margin-right:4px; vertical-align:middle; filter: brightness(0) invert(1);'>Sede e Park</span>"
     } else if (c_clean %in% c("Startups", "Startup")) {
       "<span class='badge' style='background-color:#7c3aed; color:white; font-size:0.75rem; margin-right:3px;'>💡 Startups</span>"
+    } else if (c_clean %in% c("Universidade", "Universidade SENAI CIMATEC")) {
+      "<span class='badge' style='background-color:#0f766e; color:white; font-size:0.75rem; margin-right:3px;'>🎓 Universidade</span>"
     } else {
       cimatec_icon <- "<img src='logos/logo.png' alt='CIMATEC' style='height:12px; margin-right:4px; vertical-align:middle; filter: brightness(0) invert(1);'>"
       sprintf("<span class='badge bg-secondary' style='font-size:0.75rem; margin-right:3px;'>%s%s</span>", cimatec_icon, htmltools::htmlEscape(c_clean))
@@ -1320,7 +1382,41 @@ CAMPUS_SEARCH_QUERIES <- list(
   "Aeroespacial" = "(aeroespacial OR aerospace OR aeroespacial OR aviação OR aviation OR aviación OR aeronáutica OR aeronautics OR aeronáutica OR propulsão OR propulsion OR propulsión OR foguete OR rocket OR cohete OR lançador OR launcher OR lanzador OR satélite OR satellite OR satélite OR orbital OR suborbital OR \"compósitos aeroespaciais\" OR \"aerospace composites\" OR \"compuestos aeroespaciales\" OR \"fibra de carbono\" OR \"carbon fiber\" OR \"fibra de carbono\" OR \"manufatura aditiva aeroespacial\" OR \"aerospace additive manufacturing\" OR \"impressão 3D metálica\" OR \"metal 3D printing\" OR aviónica OR avionics OR aviónica OR drone OR drones OR VANT OR UAV OR UAS OR RPAS OR fuselagem OR fuselage OR fuselaje OR aerodinâmica OR aerodynamics OR aerodinámica OR aeroestruturas OR aerostructures OR aeroestructuras OR \"turbina aeronáutica\" OR \"aircraft turbine\" OR \"motor foguete\" OR \"rocket engine\" OR \"motor cohete\" OR \"propelente sólido\" OR \"solid propellant\" OR \"propelente líquido\" OR \"liquid propellant\" OR \"ensaios não destrutivos\" OR \"non-destructive testing\" OR NDT OR \"ensayos no destructivos\" OR \"certificação aeronáutica\" OR \"aeronautical certification\" OR \"certificación aeronáutica\" OR \"navegação inercial\" OR \"inertial navigation\" OR \"navegación inercial\" OR telemetria OR telemetry OR telemetría OR radar OR \"imageamento orbital\" OR \"orbital imaging\" OR \"guerra eletrônica\" OR \"electronic warfare\" OR \"guerra electrónica\" OR \"munição inteligente\" OR \"smart munition\" OR \"blindagem balística\" OR \"ballistic armor\" OR \"blindaje balístico\" OR C4ISR OR MRO OR \"manutenção aeronáutica\" OR \"aircraft maintenance\" OR \"mantenimiento aeronáutico\" OR microgravidade OR microgravity OR microgravedad OR \"observação da Terra\" OR \"Earth observation\" OR \"observación de la Tierra\" OR \"comunicação por satélite\" OR \"satellite communication\" OR \"comunicación por satélite\" OR Alcântara OR AEB OR DCTA OR INPE OR \"órbita LEO\" OR \"órbita GEO\" OR \"constelação de satélites\" OR \"satellite constellation\" OR \"constelación de satélites\" OR \"estação terrena\" OR \"ground station\" OR \"estación terrena\" OR GNSS OR payload OR \"carga útil\" OR \"controle de voo\" OR \"flight control\" OR \"control de vuelo\" OR \"veículo aéreo autônomo\" OR \"autonomous aerial vehicle\" OR \"vehículo aéreo autónomo\" OR \"proteção térmica\" OR \"thermal protection\" OR \"protección térmica\")",
   "Mar" = "(oceanografia OR oceanography OR oceanografía OR \"economia azul\" OR \"blue economy\" OR \"economía azul\" OR aquicultura OR aquaculture OR acuicultura OR maricultura OR mariculture OR maricultura OR \"biotecnologia marinha\" OR \"marine biotechnology\" OR \"biotecnología marina\" OR \"microalgas marinhas\" OR \"marine microalgae\" OR \"microalgas marinas\" OR manguezal OR mangrove OR manglar OR \"recifes de coral\" OR \"coral reefs\" OR \"arrecifes de coral\" OR \"energia maremotriz\" OR \"tidal energy\" OR \"energía mareomotriz\" OR \"eólica offshore\" OR \"offshore wind\" OR \"eólica offshore\" OR \"engenharia naval\" OR \"naval engineering\" OR \"ingeniería naval\" OR \"construção naval\" OR shipbuilding OR \"construcción naval\" OR \"plataforma offshore\" OR \"offshore platform\" OR \"plataforma offshore\" OR ROV OR AUV OR \"veículo subaquático\" OR \"underwater vehicle\" OR \"vehículo subacuático\" OR \"robótica submarina\" OR \"underwater robotics\" OR \"robótica submarina\" OR \"pré-sal\" OR \"pre-salt\" OR \"presal\" OR subsea OR \"dutos submarinos\" OR \"subsea pipelines\" OR \"ductos submarinos\" OR risers OR \"descomissionamento offshore\" OR \"offshore decommissioning\" OR \"desmantelamiento offshore\" OR \"sísmica marinha\" OR \"marine seismic\" OR \"sísmica marina\" OR hidrografia OR hydrography OR hidrografía OR batimetria OR bathymetry OR batimetría OR \"monitoramento costeiro\" OR \"coastal monitoring\" OR \"monitoreo costero\" OR \"poluição marinha\" OR \"marine pollution\" OR \"contaminación marina\" OR \"derramamento de óleo\" OR \"oil spill\" OR \"derrame de petróleo\" OR \"remediação marinha\" OR \"dessalinização de água do mar\" OR \"seawater desalination\" OR \"desalinización de agua de mar\" OR \"mineração submarina\" OR \"deep sea mining\" OR \"minería submarina\" OR \"erosão costeira\" OR \"coastal erosion\" OR \"erosión costera\" OR \"carbono azul\" OR \"blue carbon\" OR \"carbono azul\" OR sonar OR \"acústica submarina\" OR \"underwater acoustics\" OR \"acústica submarina\" OR \"cabos submarinos\" OR \"submarine cables\" OR \"cables submarinos\" OR carcinicultura OR \"shrimp farming\" OR camaronicultura OR \"piscicultura marinha\" OR \"marine fish farming\" OR \"piscicultura marina\" OR ostreicultura OR \"oyster farming\" OR ostricultura OR aquaponia OR aquaponics OR acuaponía OR \"terminal portuário\" OR \"port terminal\" OR \"terminal portuario\" OR dragagem OR dredging OR dragado OR \"cabotagem\" OR \"cabotage\" OR cabotaje OR FPSO OR FLNG OR \"umbilical submarino\" OR \"subsea umbilical\" OR \"árvore de natal molhada\" OR \"subsea christmas tree\" OR BOP OR \"blowout preventer\" OR \"perfuração offshore\" OR \"offshore drilling\" OR \"perforación offshore\" OR \"completação submarina\" OR \"subsea completion\" OR \"mergulho saturado\" OR \"saturation diving\" OR \"buceo de saturación\" OR \"plataforma continental\" OR \"continental shelf\" OR \"plataforma continental\" OR \"zona econômica exclusiva\" OR ZEE OR EEZ OR \"Amazônia Azul\" OR CIRM OR PROMAR OR \"biodiversidade marinha\" OR \"marine biodiversity\" OR \"biodiversidad marina\")",
   "Digital" = "(\"transformação digital\" OR \"digital transformation\" OR \"transformación digital\" OR \"indústria 4.0\" OR \"industry 4.0\" OR \"industria 4.0\" OR \"indústria 5.0\" OR \"industry 5.0\" OR \"industria 5.0\" OR \"IoT industrial\" OR \"industrial IoT\" OR IIoT OR \"inteligência artificial\" OR \"artificial intelligence\" OR \"inteligencia artificial\" OR \"machine learning\" OR \"aprendizado de máquina\" OR \"aprendizaje automático\" OR \"deep learning\" OR \"aprendizado profundo\" OR \"aprendizaje profundo\" OR \"redes neurais artificiais\" OR \"artificial neural networks\" OR \"redes neuronales artificiales\" OR \"visão computacional\" OR \"computer vision\" OR \"visión computacional\" OR \"processamento de linguagem natural\" OR \"natural language processing\" OR NLP OR \"ciência de dados\" OR \"data science\" OR \"ciencia de datos\" OR \"big data\" OR analytics OR \"computação em nuvem\" OR \"cloud computing\" OR \"computación en la nube\" OR \"edge computing\" OR \"cibersegurança industrial\" OR \"industrial cybersecurity\" OR \"ciberseguridad industrial\" OR \"segurança da informação\" OR \"information security\" OR \"seguridad de la información\" OR LGPD OR GDPR OR blockchain OR \"automação industrial\" OR \"industrial automation\" OR \"automatización industrial\" OR RPA OR cobot OR \"gêmeo digital\" OR \"digital twin\" OR \"gemelo digital\" OR \"realidade aumentada\" OR \"augmented reality\" OR \"realidad aumentada\" OR \"realidade virtual\" OR \"virtual reality\" OR \"realidad virtual\" OR \"5G industrial\" OR 6G OR \"computação quântica\" OR \"quantum computing\" OR \"computación cuántica\" OR semicondutores OR semiconductors OR semiconductores OR microeletrônica OR microelectronics OR microelectrónica OR FPGA OR \"manufatura inteligente\" OR \"smart manufacturing\" OR \"manufactura inteligente\" OR \"smart factory\" OR \"fábrica inteligente\" OR \"cidade inteligente\" OR \"smart city\" OR \"ciudad inteligente\" OR SCADA OR PLC OR CLP OR \"OPC UA\" OR MQTT OR \"data lake\" OR \"data warehouse\" OR MLOps OR \"IA generativa\" OR \"generative AI\" OR \"IA generativa\" OR LLM OR \"sistemas ciber-físicos\" OR \"cyber-physical systems\" OR \"sistemas ciberfísicos\" OR MES OR \"manutenção preditiva\" OR \"predictive maintenance\" OR \"mantenimiento predictivo\" OR \"manutenção prescritiva\" OR \"prescriptive maintenance\" OR \"machine vision\" OR \"rastreabilidade digital\" OR \"digital traceability\" OR \"trazabilidad digital\" OR \"digital thread\" OR \"fábrica conectada\" OR \"connected factory\" OR \"fábrica conectada\" OR \"integração OT-IT\" OR \"OT-IT integration\" OR \"integración OT-IT\" OR PROFINET OR \"EtherNet/IP\" OR TSN OR \"time sensitive networking\")",
-  "SENAI CIMATEC (amplo)" = "(\"pesquisa aplicada\" OR \"applied research\" OR \"investigación aplicada\" OR \"desenvolvimento tecnológico\" OR \"technological development\" OR \"desarrollo tecnológico\" OR PD&I OR R&D OR I+D OR \"manufatura avançada\" OR \"advanced manufacturing\" OR \"manufactura avanzada\" OR \"metrologia industrial\" OR \"industrial metrology\" OR \"metrología industrial\" OR \"ensaio laboratorial\" OR \"laboratory testing\" OR \"ensayo de laboratorio\" OR calibração OR calibration OR calibración OR \"certificação de produto\" OR \"product certification\" OR \"certificación de producto\" OR prototipagem OR prototyping OR prototipado OR escalonamento OR \"scale-up\" OR escalamiento OR \"planta piloto\" OR \"pilot plant\" OR \"planta piloto\" OR \"transferência de tecnologia\" OR \"technology transfer\" OR \"transferencia de tecnología\" OR \"propriedade intelectual\" OR \"intellectual property\" OR \"propiedad intelectual\" OR patente OR patent OR patente OR \"extensão tecnológica\" OR \"technological extension\" OR \"extensión tecnológica\" OR \"consultoria tecnológica\" OR \"descarbonização industrial\" OR \"industrial decarbonization\" OR \"descarbonización industrial\" OR \"hidrogênio verde\" OR \"green hydrogen\" OR \"hidrógeno verde\" OR \"economia circular\" OR \"circular economy\" OR \"economía circular\" OR bioeconomia OR bioeconomy OR bioeconomía OR \"biotecnologia industrial\" OR \"industrial biotechnology\" OR \"biotecnología industrial\" OR petroquímica OR petrochemicals OR petroquímica OR automotivo OR automotive OR automotriz OR \"dispositivos médicos\" OR \"medical devices\" OR \"dispositivos médicos\" OR fármacos OR pharmaceuticals OR fármacos OR \"formação profissional tecnológica\" OR \"mestrado profissional\" OR \"doutorado industrial\" OR \"industrial doctorate\" OR \"doctorado industrial\" OR EMBRAPII OR FINEP OR CNPq OR FAPESB OR SECTI OR INOVATEC OR BNDES OR MCTI OR \"subvenção econômica\" OR \"chamada pública\" OR \"public call\" OR \"convocatoria pública\" OR \"edital de inovação\" OR \"innovation call\" OR \"encomenda tecnológica\" OR ETEC OR ICT OR \"Lei do Bem\" OR \"marco legal de CT&I\" OR \"Rota 2030\" OR \"hub de inovação\" OR \"innovation hub\" OR aceleradora OR accelerator OR aceleradora OR incubadora OR incubator OR incubadora OR \"startup industrial\" OR \"spin-off\" OR \"arranjo produtivo local\" OR APL OR \"cooperação universidade-empresa\" OR \"university-industry cooperation\" OR \"cooperación universidad-empresa\" OR \"parceria público-privada\" OR \"public-private partnership\" OR \"asociación público-privada\")"
+  "SENAI CIMATEC (amplo)" = "(\"pesquisa aplicada\" OR \"applied research\" OR \"investigación aplicada\" OR \"desenvolvimento tecnológico\" OR \"technological development\" OR \"desarrollo tecnológico\" OR PD&I OR R&D OR I+D OR \"manufatura avançada\" OR \"advanced manufacturing\" OR \"manufactura avanzada\" OR \"manufatura aditiva\" OR \"additive manufacturing\" OR \"computação quântica\" OR \"quantum computing\" OR \"computación cuántica\" OR \"comunicação quântica\" OR \"quantum communication\" OR \"inteligência artificial\" OR \"artificial intelligence\" OR \"inteligencia artificial\" OR \"ciência de dados\" OR \"data science\" OR cibersegurança OR cybersecurity OR robótica OR robotics OR supercomputação OR HPC OR \"hidrogênio verde\" OR \"green hydrogen\" OR \"hidrógeno verde\" OR descarbonização OR decarbonization OR descarbonización OR \"economia circular\" OR \"circular economy\" OR \"economía circular\" OR \"economia azul\" OR \"blue economy\" OR \"economía azul\" OR bioeconomia OR bioeconomy OR bioeconomía OR \"veículos elétricos\" OR \"electric vehicles\" OR \"veículos autônomos\" OR petroquímica OR \"petróleo e gás\" OR ESG OR BIM OR TRL OR \"metrologia industrial\" OR \"industrial metrology\" OR \"ensaio laboratorial\" OR calibração OR prototipagem OR \"planta piloto\" OR \"transferência de tecnologia\" OR \"technology transfer\" OR \"transferencia de tecnología\" OR patente OR \"cátedra\" OR \"endowed chair\" OR \"research chair\" OR \"cátedra universitaria\" OR \"bolsa de pesquisa\" OR \"research grant\" OR \"research fellowship\" OR \"beca de investigación\" OR \"iniciação científica\" OR PIBIC OR \"undergraduate research\" OR \"iniciación científica\" OR \"iniciação tecnológica\" OR PIBITI OR \"iniciación tecnológica\" OR graduação OR undergraduate OR pregrado OR mestrado OR \"master's degree\" OR maestría OR doutorado OR PhD OR doctorado OR \"pós-doutorado\" OR postdoctoral OR postdoc OR posdoctorado OR MBA OR MBI OR MTI OR especialização OR specialization OR especialización OR \"cursos de línguas\" OR \"curso de idiomas\" OR \"language course\" OR \"foreign language\" OR \"enseñanza de idiomas\" OR \"mobilidade acadêmica\" OR \"academic mobility\" OR \"movilidad académica\" OR \"cooperação internacional\" OR EMBRAPII OR FINEP OR CNPq OR FAPESB OR SECTI OR INOVATEC OR BNDES OR MCTI OR GETEC OR MPDS OR \"subvenção econômica\" OR \"chamada pública\" OR \"public call\" OR \"convocatoria pública\" OR \"edital de inovação\" OR \"encomenda tecnológica\" OR ICT OR \"hub de inovação\" OR aceleradora OR incubadora OR startup OR \"spin-off\")",
+  "Universidade" = "(universidade OR university OR universidad OR \"ensino superior\" OR \"higher education\" OR \"educación superior\" OR \"cátedra\" OR \"cátedra universitaria\" OR \"endowed chair\" OR \"research chair\" OR \"bolsa de pesquisa\" OR \"bolsas de pesquisa\" OR \"research grant\" OR \"research fellowship\" OR \"research scholarship\" OR \"beca de investigación\" OR \"becas de investigación\" OR \"bolsa de estudo\" OR \"bolsas de estudo\" OR scholarship OR fellowship OR \"beca de estudio\" OR stipend OR \"graduação\" OR \"graduacao\" OR undergraduate OR bachelor OR \"bachelor's\" OR \"undergraduate program\" OR pregrado OR \"grado universitario\" OR \"trilhas acadêmicas\" OR \"trilhas profissionais\" OR mestrado OR \"mestrado acadêmico\" OR \"mestrado profissional\" OR \"master's degree\" OR \"master degree\" OR \"graduate degree\" OR maestría OR máster OR \"stricto sensu\" OR doutorado OR \"doutorado industrial\" OR doctorate OR doctoral OR PhD OR doctorado OR \"pós-doutorado\" OR \"pós doutorado\" OR \"pós-doc\" OR \"pós doc\" OR posdoc OR postdoc OR postdoctoral OR posdoctorado OR \"post-doctoral\" OR MBA OR MBI OR MTI OR \"executive MBA\" OR \"business school\" OR especialização OR especializacao OR specialization OR \"pós-graduação\" OR \"lato sensu\" OR postgraduate OR posgrado OR especialización OR \"iniciação científica\" OR \"iniciacao cientifica\" OR PIBIC OR \"undergraduate research\" OR \"early career research\" OR \"iniciación científica\" OR \"semillero de investigación\" OR \"iniciação tecnológica\" OR \"iniciacao tecnologica\" OR PIBITI OR \"technological initiation\" OR \"iniciación tecnológica\" OR \"cursos de línguas\" OR \"curso de línguas\" OR \"cursos de idiomas\" OR \"curso de idiomas\" OR \"ensino de idiomas\" OR \"núcleo de idiomas\" OR \"language course\" OR \"language courses\" OR \"language training\" OR \"foreign language\" OR \"english proficiency\" OR \"enseñanza de idiomas\" OR \"cursos de lenguas\" OR \"proficiência em idiomas\" OR \"mobilidade acadêmica\" OR \"academic mobility\" OR \"movilidad académica\" OR intercâmbio OR \"student exchange\" OR \"visiting researcher\" OR \"pesquisador visitante\" OR \"cooperação internacional\" OR \"international cooperation\" OR \"cooperación internacional\" OR \"modelagem computacional\" OR \"gestão e tecnologia industrial\" OR \"desenvolvimento sustentável\" OR \"computação quântica\" OR \"quantum computing\" OR \"ciência de dados\" OR \"data science\" OR \"inteligência artificial\" OR \"artificial intelligence\" OR cibersegurança OR cybersecurity OR robótica OR robotics OR \"hidrogênio verde\" OR \"green hydrogen\" OR descarbonização OR decarbonization OR \"economia circular\" OR \"circular economy\" OR \"economia azul\" OR \"blue economy\" OR \"manufatura aditiva\" OR \"additive manufacturing\" OR \"veículos elétricos\" OR \"electric vehicles\" OR \"sistemas complexos\" OR \"petróleo e gás\" OR \"processamento mineral\" OR ESG OR BIM OR TRL)"
+)
+
+# Vocabulário institucional de alta precisão do Ecossistema SENAI CIMATEC
+# (extraído dos portais senaicimatec.com.br e universidadesenaicimatec.edu.br)
+# Usado como assinatura base para o cálculo de "Aderência ao CIMATEC" (score_aderencia).
+CIMATEC_INSTITUTIONAL_KEYWORDS <- c(
+  "inteligencia artificial", "ciencia de dados", "computacao quantica",
+  "comunicacao quantica", "ciberseguranca", "supercomputacao",
+  "industria 4.0", "manufatura avancada", "manufatura aditiva",
+  "robotica", "automacao industrial", "hidrogenio verde",
+  "descarbonizacao", "economia circular", "economia azul",
+  "energias renovaveis", "veiculos eletricos", "bioeconomia",
+  "aeroespacial", "offshore", "subsea", "semiarido",
+  "modelagem computacional", "pesquisa aplicada", "desenvolvimento tecnologico",
+  "transferencia de tecnologia", "subvencao economica", "trl",
+  "catedra", "bolsa de pesquisa", "iniciacao cientifica",
+  "iniciacao tecnologica", "pibic", "pibiti", "graduacao",
+  "mestrado", "doutorado", "pos-doutorado", "postdoctoral",
+  "mba", "especializacao", "curso de idiomas", "cursos de linguas",
+  "language course", "mobilidade academica", "cooperacao internacional",
+  "research grant", "beca de investigacion", "startup"
+)
+
+CIMATEC_INSTITUTIONAL_AREAS <- c(
+  "Inteligência Artificial e Ciência de Dados",
+  "Tecnologias Quânticas e Supercomputação",
+  "Manufatura Avançada, Robótica e Indústria 4.0",
+  "Energias Renováveis, Hidrogênio Verde e Descarbonização",
+  "Economia Azul, Naval e Offshore",
+  "Aeroespacial e Defesa",
+  "Bioeconomia, Agro e Semiárido",
+  "Ensino Superior, Bolsas, Cátedras e Pós-Graduação",
+  "Startups e Inovação Aberta"
 )
 
 # Lista de padrões (um por termo) de uma consulta booleana de campus (cacheada).
@@ -1351,12 +1447,11 @@ campus_query_hits <- function(query, search_txt) {
 
 # TRUE para os registros que pertencem a algum dos campi selecionados:
 # campus classificado no registro OU palavras-chave oficiais do campus no texto.
-campus_match_mask <- function(df, sel_campi) {
+campus_match_mask <- function(df, sel_campi, search_txt = NULL) {
   n <- nrow(df)
   if (is.null(n) || n == 0L || !length(sel_campi)) return(rep(TRUE, n %||% 0L))
   campus_col <- if ("campus" %in% names(df)) as.character(df$campus) else rep("", n)
   campus_col[is.na(campus_col)] <- ""
-  search_txt <- NULL
   mask <- rep(FALSE, n)
   for (sc in sel_campi) {
     tags_ok <- vapply(strsplit(campus_col, "[;,]"), function(v) sc %in% trimws(v), logical(1))

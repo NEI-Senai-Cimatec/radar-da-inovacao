@@ -487,7 +487,7 @@ generate_fallback_institutional_pdf <- function(report_data, output_pdf, templat
 
       # 2. Textos do Cabeçalho Oficial (idênticos ao modelo Word Radar da Inovação)
       graphics::text(21, 266.5, "BOLETIM", col = "#00FFFF", font = 1, cex = 1.55, adj = 0)
-      graphics::text(21, 258.5, "Radar da Inovação", col = "#00FFFF", font = 1, cex = 1.40, adj = 0)
+      graphics::text(21, 258.5, "Radar da Oportunidade", col = "#00FFFF", font = 1, cex = 1.25, adj = 0)
       graphics::text(192, 267.5, sprintf("Edição %s", mes_ano), col = "#FFFFFF", font = 1, cex = 0.90, adj = 1)
 
       graphics::text(
@@ -559,7 +559,7 @@ generate_fallback_institutional_pdf <- function(report_data, output_pdf, templat
         y_ficha <- y_curr - 1.0
         graphics::text(30, y_ficha, "MOTA, Mabel Diz Marques Mota; SILVA, Raphael Oliveira; DANTAS, Yuri; FIGUEIROA, Felipe.", col = "#000000", font = 1, cex = 0.68, adj = 0)
         y_ficha <- y_ficha - 3.6
-        graphics::text(30, y_ficha, "Boletim: Radar da Inovação. Organização: MABEL DIZ MARQUES MOTA. Salvador: NEI, 2026.", col = "#000000", font = 3, cex = 0.68, adj = 0)
+        graphics::text(30, y_ficha, "Boletim: Radar da Oportunidade. Organização: MABEL DIZ MARQUES MOTA. Salvador: NEI, 2026.", col = "#000000", font = 3, cex = 0.68, adj = 0)
         y_ficha <- y_ficha - 3.6
         graphics::text(30, y_ficha, "Boletim Técnico.", col = "#000000", font = 3, cex = 0.68, adj = 0)
         y_ficha <- y_ficha - 7.2
