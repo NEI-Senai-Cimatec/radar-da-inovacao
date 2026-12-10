@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   collect:
@@ -90,20 +90,6 @@ jobs:
           ENABLE_AI_AUTO_COLLECT: "false"
         run: |
           Rscript tools/auto_collect.R
-
-      - name: 💾 Commit & Push dos dados atualizados
-        run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git add -f funding_intelligence.sqlite data_exports/ logs/ || true
-          if git diff --staged --quiet; then
-            echo "Nenhuma alteração nos arquivos locais detectada nesta rodada."
-          else
-            CURRENT_BRANCH=$(git branch --show-current)
-            git commit -m "chore(auto-collect): atualização automática de editais [$(date -u +'%Y-%m-%d %H:%M UTC')]"
-            git pull --rebase -X theirs origin "$CURRENT_BRANCH" || true
-            git push origin HEAD:"$CURRENT_BRANCH"
-          fi
 
       - name: 📦 Salvar Banco de Dados e Exportações como Artefato
         if: always()
