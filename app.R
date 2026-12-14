@@ -64,9 +64,51 @@ if (length(missing_after_install) > 0) {
   )
 }
 
+# Carregamento explícito de cada pacote exigido.
+# Não usar apenas lapply(required_packages, library, character.only = TRUE):
+# a descoberta de dependências do rsconnect/renv (que gera o manifest.json
+# usado pelo Posit Connect Cloud) não detecta pacotes carregados só por
+# nome dinâmico. Foi isso que deixou DT, tidyr, ggplot2, plotly, readr,
+# writexl, janitor, progress, pdftools e shinycssloaders fora do
+# manifest.json e derrubou o deploy com "pacotes necessários" ausentes.
+# Ao adicionar um pacote em required_packages, adicione também o
+# library() correspondente aqui e regenere o manifest.json
+# (rsconnect::writeManifest()) antes de publicar.
 library(janitor)
 library(polite)
-invisible(lapply(required_packages, library, character.only = TRUE))
+library(shiny)
+library(bslib)
+library(DT)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(stringr)
+library(stringi)
+library(lubridate)
+library(ggplot2)
+library(plotly)
+library(DBI)
+library(RSQLite)
+library(jsonlite)
+library(digest)
+library(htmltools)
+library(rvest)
+library(xml2)
+library(httr)
+library(httr2)
+library(tibble)
+library(tools)
+library(readr)
+library(writexl)
+library(glue)
+library(progress)
+library(pdftools)
+library(callr)
+library(shinycssloaders)
+library(base64enc)
+if ("RPostgres" %in% required_packages) {
+  library(RPostgres)
+}
 # callr::r_bg() é usado para execução em background (sem future)
 .GlobalEnv$.global_scraping_active <- FALSE
 
