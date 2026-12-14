@@ -1846,6 +1846,16 @@ render_header_user_bar <- function(user, is_dev = FALSE, drive_status = "idle", 
         htmltools::tags$span(class = "user-header-email", title = email_str, email_str),
         badge_ui
       ),
+      shiny::downloadLink(
+        outputId = "btn_download_user_manual",
+        label = htmltools::tagList(
+          htmltools::tags$i(class = "fa fa-book"),
+          htmltools::tags$span("Manual")
+        ),
+        class = "btn-header-change-pwd",
+        style = "background: none; border: 1px solid #cbd5e1; border-radius: 4px; padding: 4px 8px; font-size: 0.75rem; color: #475569; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.2s;",
+        title = "Baixar Manual do Usuário (.docx)"
+      ),
       htmltools::tags$button(
         id = "btn_header_change_password",
         class = "btn-header-change-pwd",

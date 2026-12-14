@@ -1500,3 +1500,9 @@ table.results-table-fixed td.dt-actions { white-space: nowrap; overflow: visible
   color: #004691;
   font-weight: 600;
 }
+
+/* Ajuste de espaçamento do filtro de período na barra lateral */
+.sidebar-period-group select.form-select {
+  padding: 0.35rem 1.35rem 0.35rem 0.45rem !important;
+  font-size: 0.75rem !important;
+}

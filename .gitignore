@@ -85,9 +85,5 @@ scratch_edge_profile*/
 backups/
 scratch/qa/out/
 
-# Manuais de usuário e capturas
-docs/FLUXO_USUARIO_*.md
-docs/Manual do Usuário*.docx
-docs/Manual do Usuário*.pdf
-docs/img/
+# Arquivos temporários do Word
 docs/~$*.docx

@@ -270,8 +270,8 @@ build_sidebar <- function() {
         class = "control-label",
         tags$span(tags$i(class = "fa fa-calendar-alt"), " Período (Data-limite)")
       ),
-      bslib::layout_columns(
-        col_widths = c(7, 5),
+      tags$div(
+        style = "display: grid; grid-template-columns: 1.65fr 1fr; gap: 0.45rem;",
         selectInput("filter_period_month", label = NULL, choices = month_choices, selected = "todos", selectize = FALSE),
         selectInput("filter_period_year", label = NULL, choices = year_choices, selected = "todos", selectize = FALSE)
       )
@@ -1271,6 +1271,28 @@ server <- function(input, output, session) {
     }
     session$sendCustomMessage("reset_modal_opened", list(token = rv$pending_recovery_token %||% ""))
   })
+
+  output$btn_download_user_manual <- downloadHandler(
+    filename = function() {
+      if (isTRUE(rv$is_dev_diretoria)) {
+        "Manual do Usuário - Gerência e Superintendência.docx"
+      } else {
+        "Manual do Usuário - Leitor.docx"
+      }
+    },
+    content = function(file) {
+      fname <- if (isTRUE(rv$is_dev_diretoria)) {
+        "Manual do Usuário - Gerência e Superintendência.docx"
+      } else {
+        "Manual do Usuário - Leitor.docx"
+      }
+      src_path <- app_file("docs", fname)
+      if (!file.exists(src_path)) {
+        stop("Manual do Usuário não encontrado em docs/.", call. = FALSE)
+      }
+      file.copy(src_path, file, overwrite = TRUE)
+    }
+  )
 
   # Evento para abrir o modal a partir do botão 'Alterar Senha' no cabeçalho
   observeEvent(input$btn_header_change_password, {
