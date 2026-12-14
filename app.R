@@ -288,7 +288,7 @@ build_sidebar <- function() {
 
 ui <- bslib::page_sidebar(
   fillable = FALSE,
-  window_title = "RADAR DA OPORTUNIDADE — SENAI CIMATEC",
+  window_title = "RADAR DA INOVAÇÃO — SENAI CIMATEC",
   title = tags$div(
     class = "app-header",
     tags$div(
@@ -299,7 +299,7 @@ ui <- bslib::page_sidebar(
       ),
       tags$div(
         class = "app-title-main",
-        h2("RADAR DA OPORTUNIDADE"),
+        h2("RADAR DA INOVAÇÃO"),
         p("Plataforma de Inteligência em Fomento à Ciência, Tecnologia, Inovação e Negócios do Ecossistema SENAI CIMATEC")
       )
     ),

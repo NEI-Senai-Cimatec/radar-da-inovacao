@@ -1209,7 +1209,7 @@ render_login_overlay <- function(error_msg = NULL, success_msg = NULL, initial_m
       htmltools::tags$div("SENAI CIMATEC"),
       htmltools::tags$div("Superintendência de Planejamento e Novos Negócios"),
       htmltools::tags$div("NEI - Núcleo de Economia Industrial"),
-      htmltools::tags$div("RADAR DA OPORTUNIDADE")
+      htmltools::tags$div("RADAR DA INOVAÇÃO")
     ),
     htmltools::tags$div(
       class = "auth-footer-logos",
@@ -1221,7 +1221,7 @@ render_login_overlay <- function(error_msg = NULL, success_msg = NULL, initial_m
       # Cabeçalho com a marca do Radar da Inovação
       htmltools::tags$div(
         class = "auth-header",
-        htmltools::tags$img(src = radar_logo_src, class = "auth-logo-img auth-logo-radar", alt = "RADAR DA OPORTUNIDADE - Plataforma de Inteligência em Fomento à Ciência, Tecnologia, Inovação e Negócios do Ecossistema SENAI CIMATEC")
+        htmltools::tags$img(src = radar_logo_src, class = "auth-logo-img auth-logo-radar", alt = "RADAR DA INOVAÇÃO - Plataforma de Inteligência em Fomento à Ciência, Tecnologia, Inovação e Negócios do Ecossistema SENAI CIMATEC")
       ),
       
       # Alerta se o Supabase não estiver configurado no .Renviron
@@ -1891,7 +1891,7 @@ show_reset_password_modal <- function(session, access_token = "", is_logged_in =
           ),
           htmltools::tags$div(
             htmltools::tags$h4(style = "margin: 0; color: #004691; font-weight: 700; font-size: 1.2rem;", "🔑 Criar Nova Senha"),
-            htmltools::tags$span(style = "font-size: 0.8rem; color: #64748b;", "RADAR DA OPORTUNIDADE — SENAI CIMATEC")
+            htmltools::tags$span(style = "font-size: 0.8rem; color: #64748b;", "RADAR DA INOVAÇÃO — SENAI CIMATEC")
           )
         ),
         htmltools::tags$div(
@@ -1927,7 +1927,7 @@ show_reset_password_modal <- function(session, access_token = "", is_logged_in =
         style = "padding: 8px 0;",
         htmltools::tags$p(
           style = "color: #334155; font-size: 0.95rem; margin-bottom: 16px; line-height: 1.5;",
-          "Defina uma nova senha para sua conta institucional no RADAR DA OPORTUNIDADE. A nova senha deve conter no mínimo 6 caracteres."
+          "Defina uma nova senha para sua conta institucional no RADAR DA INOVAÇÃO. A nova senha deve conter no mínimo 6 caracteres."
         ),
         shiny::uiOutput("modal_reset_password_error_ui"),
         htmltools::tags$div(
