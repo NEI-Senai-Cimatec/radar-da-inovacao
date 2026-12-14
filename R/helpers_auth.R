@@ -1199,7 +1199,6 @@ render_login_overlay <- function(error_msg = NULL, success_msg = NULL, initial_m
       loop = NA,
       muted = NA,
       playsinline = NA,
-      poster = "login_bg.jpg",
       htmltools::tags$source(src = "login_bg.mp4", type = "video/mp4")
     ),
     # Layout inspirado no login do SIG QuIIN: fundo tecnológico, identificação
