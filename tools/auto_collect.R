@@ -111,8 +111,8 @@ main_auto_collect <- function(test_mode = FALSE, source_filter = NULL) {
   )
 
   # Configurações de coleta
-  max_pages <- if (test_mode) 1L else 5L
-  max_records <- if (test_mode) 5L else 20L
+  max_pages <- if (test_mode) 1L else 10L
+  max_records <- if (test_mode) 5L else 60L
   # Na coleta automática em lote (GHA/Cron), o uso de LLM externo é desabilitado por padrão
   # para evitar timeouts de 50+ min por rate limit de rede. A classificação heurística
   # determinística de alta precisão (R/helpers_ai.R) processa instantaneamente todos os campi.

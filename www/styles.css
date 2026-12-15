@@ -1217,7 +1217,7 @@ body.authenticated .auth-overlay-backdrop {
 /* ─── Login no estilo SIG QuIIN (revisão NEI, nov/2026) ───────────────────── */
 #auth_overlay_root,
 .auth-overlay-backdrop {
-  background-color: #020e30 !important;
+  background-color: #00040c !important;
   background-image: url('login_bg.jpg') !important;
   background-position: center center !important;
   background-size: cover !important;

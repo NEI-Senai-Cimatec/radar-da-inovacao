@@ -2023,8 +2023,8 @@ server <- function(input, output, session) {
       selectizeInput("collect_sources", "Fontes a coletar", choices = choices, selected = default_sel, multiple = TRUE),
       bslib::layout_columns(
         col_widths = c(4, 4, 4),
-        numericInput("collect_max_pages", "Máx. páginas por fonte", value = 5, min = 1, max = 50),
-        numericInput("collect_max_records", "Máx. registros por fonte", value = 15, min = 1, max = 500),
+        numericInput("collect_max_pages", "Máx. páginas por fonte", value = 10, min = 1, max = 50),
+        numericInput("collect_max_records", "Máx. registros por fonte", value = 60, min = 1, max = 500),
         checkboxInput("collect_use_ai", "Usar IA para enriquecimento", value = ai_available())
       ),
       checkboxInput("collect_export", "Salvar CSV, RDS e XLSX ao final", value = TRUE),
