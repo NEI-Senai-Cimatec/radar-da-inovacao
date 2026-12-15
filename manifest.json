@@ -3508,7 +3508,7 @@
       "checksum": "cf81f06b215efa0688997bbfbad9d125"
     },
     ".agents/skills/capturar-manuais-playwright/SKILL.md": {
-      "checksum": "ff785544f5d92af82113c697a5594f13"
+      "checksum": "dc4842fbed3a183eff1e07f3509727ac"
     },
     ".agents/skills/neon-ai-gateway/SKILL.md": {
       "checksum": "46216e616bb8305808e035acea3564b5"
@@ -4138,7 +4138,7 @@
       "checksum": "dd43aae35d14417322fdd24fde680eaa"
     },
     "manifest.json": {
-      "checksum": "f2a80963f89e6a4aecf1de209fc086f1"
+      "checksum": "c52b7d4051ebb8cfd21deaa91884dcd5"
     },
     "migrate_to_neon.R": {
       "checksum": "0cbbb47b30827eac910f5983fde9c70d"
