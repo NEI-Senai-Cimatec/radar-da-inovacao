@@ -1651,8 +1651,8 @@ extract_detail_bundle <- function(detail_url = NA_character_, page_url = NA_char
       det_html,
       det_final_url,
       exclude_urls = c(detail_url, det_final_url, out$pdf_url),
-      max_html = 3L,
-      max_pdfs = 3L
+      max_html = 2L,
+      max_pdfs = 2L
     )
     for (p_u in sub$pdf_urls) {
       if (.has_clear_deadline_or_rolling(out$full_text)) break
@@ -1681,7 +1681,7 @@ extract_detail_bundle <- function(detail_url = NA_character_, page_url = NA_char
       }
     }
     if (!.has_clear_deadline_or_rolling(out$full_text)) {
-      img_urls <- .pick_candidate_deadline_images(det_html, det_final_url, max_imgs = 3L)
+      img_urls <- .pick_candidate_deadline_images(det_html, det_final_url, max_imgs = 2L)
       for (iu in img_urls) {
         if (.has_clear_deadline_or_rolling(out$full_text)) break
         itxt <- tryCatch(extract_text_from_image(iu, log_path = log_path), error = function(e) NA_character_)
@@ -2317,9 +2317,16 @@ finalize_records <- function(df, fonte_oficial = NULL, log_path = NULL) {
         } else if (detect_rolling_submission(tb_i)) {
           is_fc_i <- TRUE
           df$fluxo_continuo[[i]] <- TRUE
+        } else {
+          c_dl0 <- extract_dates_contextual(tb_i)
+          c_dl0 <- c_dl0[c_dl0 >= as.Date("2018-01-01")]
+          if (length(c_dl0) > 0L) {
+            dl_i <- pick_next_or_latest_deadline(c_dl0)
+            if (!is.na(dl_i)) df$data_limite[[i]] <- format(dl_i, "%Y-%m-%d")
+          }
         }
       }
-      if (is.na(dl_i) && !is_fc_i && allow_deep && deep_lookups < 20L) {
+      if (is.na(dl_i) && !is_fc_i && allow_deep && deep_lookups < 8L) {
         det_u <- df$link_detalhe[[i]] %||% NA_character_
         pdf_u <- df$link_documento_pdf[[i]] %||% NA_character_
         probe_u <- dplyr::coalesce(det_u, pdf_u, "")
