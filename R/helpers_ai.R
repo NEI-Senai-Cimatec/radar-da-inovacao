@@ -1297,7 +1297,7 @@ validate_ai_output <- function(ai_list) {
 
 .ascii_kw <- function(x) normalize_text(x %||% "")
 
-validate_ai_schema <- function(parsed_json) {
+validate_ai_schema <- function(parsed_json, raw_text = NULL, data_publicacao = NULL) {
   if (is.null(parsed_json) || length(parsed_json) == 0L) {
     return(list(valid = FALSE, errors = c("resposta vazia"), data = list()))
   }
@@ -1372,6 +1372,29 @@ validate_ai_schema <- function(parsed_json) {
     }
   }
 
+  # Camada 3: data_limite sugerida pela IA exige evidência literal no texto bruto
+  # e não pode ser anterior à data de publicação.
+  if (!is.null(raw_text) && !is.null(data$data_limite) && length(data$data_limite) > 0L) {
+    dl_chr <- as.character(data$data_limite[[1L]])
+    if (!deadline_has_text_evidence(raw_text, dl_chr)) {
+      errors <- c(errors, "campo 'data_limite' sem evidência textual no texto bruto")
+      data$data_limite <- NULL
+    } else {
+      pub_val <- data_publicacao
+      if (is.null(pub_val) || length(pub_val) == 0L || is.na(pub_val[[1L]]) || !nzchar(trimws(as.character(pub_val[[1L]])))) {
+        pub_val <- data$data_publicacao
+      }
+      if (!is.null(pub_val) && length(pub_val) > 0L) {
+        pub_d <- suppressWarnings(parse_date_safe(pub_val[[1L]]))
+        dl_d <- suppressWarnings(parse_date_safe(dl_chr))
+        if (!is.na(pub_d[[1L]]) && !is.na(dl_d[[1L]]) && dl_d[[1L]] < pub_d[[1L]]) {
+          errors <- c(errors, "campo 'data_limite' anterior à data de publicação")
+          data$data_limite <- NULL
+        }
+      }
+    }
+  }
+
   list(valid = length(errors) == 0L, errors = errors, data = data)
 }
 
@@ -1412,8 +1435,26 @@ apply_heuristic_fallback <- function(record) {
   if (field_empty("area_tematica")) remember("area_tematica", infer_area_from_text_one(txt))
   if (field_empty("palavras_chave")) remember("palavras_chave", extract_keywords_simple(txt))
   if (field_empty("data_limite")) {
-    ctx <- extract_dates_contextual(txt)
-    if (length(ctx) > 0L) remember("data_limite", as.character(max(ctx)))
+    info_dl <- tryCatch(extract_deadline_from_text(txt), error = function(e) .empty_deadline_info())
+    if (!is.na(info_dl$data_limite)) {
+      remember("data_limite", info_dl$data_limite)
+      record$prazo_status <- "definido"
+      record$prazo_origem <- "heuristica"
+      record$prazo_evidencia <- info_dl$prazo_evidencia %||% NA_character_
+      record$prazo_regra <- info_dl$prazo_regra %||% NA_character_
+    } else {
+      ctx <- extract_dates_contextual(txt)
+      if (length(ctx) > 0L) {
+        remember("data_limite", as.character(max(ctx)))
+        record$prazo_status <- "definido"
+        record$prazo_origem <- "heuristica"
+        record$prazo_evidencia <- NA_character_
+      } else if (!is.na(info_dl$prazo_status) && !identical(info_dl$prazo_status, "nao_identificado")) {
+        record$prazo_status <- info_dl$prazo_status
+        record$prazo_evidencia <- info_dl$prazo_evidencia %||% NA_character_
+        record$prazo_regra <- info_dl$prazo_regra %||% NA_character_
+      }
+    }
   }
   if (field_empty("valor_financiado")) {
     money <- parse_money_text(txt)

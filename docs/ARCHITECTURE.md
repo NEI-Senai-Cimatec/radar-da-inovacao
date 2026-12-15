@@ -103,7 +103,7 @@ fontes_financiamento ──> collect_sources_parallel (future/multisession,
                    source_dispatch ──> needs_headless(url) ──> Playwright/chromote
                               │                              (portais JS/CDN)
                               v
-              EU (horizon_europe/erc): CORDIS API fallback p/ prazos ausentes
+              EU (horizon_europe/erc/quantum): detalhe oficial do tópico (fallback)
                               │
                finalize_records (hash sem data_limite + date_confidence WARN)
                               │
@@ -123,3 +123,31 @@ fontes_financiamento ──> collect_sources_parallel (future/multisession,
 - Chave Gemini: `x-goog-api-key` header — sem `?key=` na URL (BUG-10).
 - `redact_keys_in_text` aplicado em mensagens de log para nunca vazar material
   de API key.
+
+## 8. Semântica e extração de prazos
+
+- **Colunas de proveniência:** `prazo_status` (`definido`, `fluxo_continuo`,
+  `previsao`, `recorrente`, `nao_informado`, `nao_aplicavel`,
+  `nao_identificado`, `revisar`), `prazo_origem`, `prazo_evidencia` e
+  `prazo_regra` (migração idempotente `migrate_deadline_columns`).
+- **Extração determinística:** `extract_deadline_from_text()` e
+  `extract_deadline_from_html()` reconhecem datas PT/EN, intervalos, rótulos
+  de fechamento, prazos recorrentes e sinais de fluxo contínuo/previsão,
+  ignorando “última atualização”/“last updated”. `extract_dates_from_text()`
+  cobre meses em inglês e o formato EMBRAPII “DD de mês YYYY a DD de mês YYYY”.
+- **Coleta:** EMBRAPII, Grants.gov, NSF (`.program-due-dates`), Humboldt (FAQ/
+  acordeões e prazos recorrentes), EU F&T (detalhe oficial do tópico e filtro de
+  chamadas antigas) e FINEP (detalhe oficial quando `prazoProposto` ausente)
+  preenchem a semântica de prazo; páginas de programa/notícia/listagem são
+  classificadas como `nao_aplicavel`.
+- **Guarda de IA:** `validate_ai_schema(..., raw_text, data_publicacao)` e
+  `apply_ai_fields_to_df()` nunca sobrescrevem prazo determinístico, rejeitam
+  data sem evidência literal no texto bruto ou anterior à publicação e não
+  preenchem ausências legítimas.
+- **Qualidade/UI:** ausências legítimas não penalizam o score; `sem_data_limite`
+  e `prazo_ia_sem_evidencia` exibem badge; status derivado considera
+  `prazo_status` (fluxo contínuo → aberto, previsão → em breve).
+- **Observabilidade/backfill:** coleta registra métrica `missing_deadline` e
+  resumo por status com WARN por registro ausente; script
+  `migrations/2026-12-15_prazos_semanticos.R` aplica colunas e backfill
+  idempotente com backup da base SQLite.

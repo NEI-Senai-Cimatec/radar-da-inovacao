@@ -110,6 +110,7 @@ safe_source <- function(path) {
 # (ex.: status_today de helpers_status.R), mascarado como "Resultado vazio".
 COLLECTOR_HELPER_FILES <- c(
   "R/helpers_utils.R",
+  "R/helpers_deadlines.R",
   "R/helpers_taxonomy.R",
   "R/helpers_db.R",
   "R/helpers_status.R",
@@ -119,6 +120,7 @@ COLLECTOR_HELPER_FILES <- c(
 )
 
 safe_source("R/helpers_utils.R")
+safe_source("R/helpers_deadlines.R")
 safe_source("R/helpers_taxonomy.R")
 safe_source("R/helpers_db.R")
 safe_source("R/helpers_text.R")
@@ -1110,7 +1112,10 @@ server <- function(input, output, session) {
     if (nrow(df) == 0) return(df)
     
     # Status derivado em renderização (BUG-01): nunca ler status_oportunidade congelado
-    df$derived_status <- derive_status_vec(df$data_limite, df$data_abertura, df$texto_bruto)
+    df$derived_status <- derive_status_vec(
+      df$data_limite, df$data_abertura, df$texto_bruto,
+      prazo_status = if ("prazo_status" %in% names(df)) df$prazo_status else NA_character_
+    )
 
     # Filtro regional — Ambas = literalmente todas (sem filtro), Internacionais = todas não-brasileiras
     region <- input$region_filter
@@ -1159,8 +1164,11 @@ server <- function(input, output, session) {
     updateSelectizeInput(session, "filter_area", choices = area_choices, selected = input$filter_area)
     
     # Status (derivado em render — BUG-01)
-    status_choices <- unique(derive_status_vec(opps$data_limite, opps$data_abertura, opps$texto_bruto))
-    status_choices <- status_choices[status_choices != "" & !is.na(status_choices) & status_choices != "desconhecido"]
+    status_choices <- unique(derive_status_vec(
+      opps$data_limite, opps$data_abertura, opps$texto_bruto,
+      prazo_status = if ("prazo_status" %in% names(opps)) opps$prazo_status else NA_character_
+    ))
+    status_choices <- status_choices[status_choices != "" & !is.na(status_choices)]
     status_display <- setNames(status_choices, status_display_label(status_choices))
     updateSelectizeInput(session, "filter_status", choices = status_display, selected = input$filter_status)
     
@@ -1246,7 +1254,10 @@ server <- function(input, output, session) {
   output$total_fontes <- renderText(if (nrow(filtered_results()) == 0) 0 else dplyr::n_distinct(filtered_results()$entidade))
   output$total_urgentes <- renderText({
     df <- filtered_results()
-    count_urgent_status(df$data_limite, df$data_abertura, df$texto_bruto)
+    count_urgent_status(
+      df$data_limite, df$data_abertura, df$texto_bruto,
+      prazo_status = if ("prazo_status" %in% names(df)) df$prazo_status else NA_character_
+    )
   })
   output$ultima_coleta <- renderText({
     if (nrow(rv$logs) == 0) return("-")
@@ -1294,12 +1305,18 @@ server <- function(input, output, session) {
       shown <- df |>
         dplyr::mutate(
           Aderência = vapply(score_aderencia, score_bar_html, character(1)),
-          Prazo = format_date_br(data_limite),
+          Prazo = format_deadline_display(
+            data_limite,
+            if ("prazo_status" %in% names(df)) prazo_status else NA_character_
+          ),
           `Qualidade <i class='fa fa-shield-halved text-info' title='Score de qualidade dos metadados extraídos.'></i>` = vapply(seq_len(nrow(df)), function(i) {
             q <- compute_data_quality_score(list(
               data_limite = if (length(df$data_limite) >= i) df$data_limite[[i]] else NA,
               data_publicacao = if (length(df$data_publicacao) >= i) df$data_publicacao[[i]] else NA,
-              titulo = if (length(df$titulo) >= i) df$titulo[[i]] else NA
+              titulo = if (length(df$titulo) >= i) df$titulo[[i]] else NA,
+              prazo_status = if ("prazo_status" %in% names(df) && length(df$prazo_status) >= i) df$prazo_status[[i]] else NA,
+              prazo_origem = if ("prazo_origem" %in% names(df) && length(df$prazo_origem) >= i) df$prazo_origem[[i]] else NA,
+              prazo_evidencia = if ("prazo_evidencia" %in% names(df) && length(df$prazo_evidencia) >= i) df$prazo_evidencia[[i]] else NA
             ))
             quality_badge_html(q)
           }, character(1)),
@@ -1399,7 +1416,10 @@ server <- function(input, output, session) {
     dynamic_score <- if ("score_aderencia" %in% names(opp_scored)) opp_scored$score_aderencia[[1]] %||% 0 else 0
 
     # Status derivado em render (BUG-01/11)
-    derived_status <- derive_status_vec(opp$data_limite, opp$data_abertura, opp$texto_bruto)[[1]]
+    derived_status <- derive_status_vec(
+      opp$data_limite, opp$data_abertura, opp$texto_bruto,
+      prazo_status = if ("prazo_status" %in% names(opp)) opp$prazo_status[[1]] else NA_character_
+    )[[1]]
 
     # Proveniência de enriquecimento (blindada para bancos pré-migração)
     enrich_status <- tryCatch(opp$enrichment_status[[1]] %||% NA_character_, error = function(e) NA_character_)
@@ -1412,7 +1432,10 @@ server <- function(input, output, session) {
       list(
         titulo = if ("titulo" %in% names(opp)) opp$titulo[[1]] else NA,
         data_limite = if ("data_limite" %in% names(opp)) opp$data_limite[[1]] else NA,
-        data_publicacao = if ("data_publicacao" %in% names(opp)) opp$data_publicacao[[1]] else NA
+        data_publicacao = if ("data_publicacao" %in% names(opp)) opp$data_publicacao[[1]] else NA,
+        prazo_status = if ("prazo_status" %in% names(opp)) opp$prazo_status[[1]] else NA,
+        prazo_origem = if ("prazo_origem" %in% names(opp)) opp$prazo_origem[[1]] else NA,
+        prazo_evidencia = if ("prazo_evidencia" %in% names(opp)) opp$prazo_evidencia[[1]] else NA
       )
     )
 
@@ -1591,7 +1614,13 @@ server <- function(input, output, session) {
                 ),
                 tags$div(
                   tags$div(style = "font-size: 0.8rem; color: #64748b; font-weight: 600; text-transform: uppercase;", "Prazo Limite"),
-                  tags$div(style = "font-size: 0.95rem; font-weight: 700; color: #0f172a;", format_date_br(opp$data_limite[[1]]))
+                  tags$div(
+                    style = "font-size: 0.95rem; font-weight: 700; color: #0f172a;",
+                    format_deadline_display(
+                      opp$data_limite[[1]],
+                      if ("prazo_status" %in% names(opp)) opp$prazo_status[[1]] else NA_character_
+                    )
+                  )
                 ),
                 tags$div(
                   tags$div(style = "font-size: 0.8rem; color: #64748b; font-weight: 600; text-transform: uppercase;", "Área Temática"),

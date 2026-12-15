@@ -8,6 +8,16 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 ## [Unreleased]
 
 ### Added
+- Semântica explícita de prazos: colunas `prazo_status`, `prazo_origem`,
+  `prazo_evidencia` e `prazo_regra`, com migração idempotente e script de
+  backfill `migrations/2026-12-15_prazos_semanticos.R`.
+- Extração determinística de prazos PT/EN, intervalos, prazos recorrentes e
+  sinais de fluxo contínuo/previsão em `R/helpers_deadlines.R`, integrada aos
+  coletores EMBRAPII, Grants.gov, NSF, Humboldt, EU F&T e FINEP.
+- Guarda de evidência para `data_limite` sugerida por IA (sem sobrescrita de
+  prazo existente, sem datas sem evidência textual ou anteriores à publicação).
+- Observabilidade de prazos: métrica `missing_deadline` por fonte/base, resumo
+  por status e WARN por registro sem prazo.
 - Taxonomia canônica de `tipo_oportunidade` em 5 categorias
   (`edital_chamada`, `bolsa_fellowship`, `premio`, `licitacao_contratacao`,
   `outros`), com preservação do valor bruto em `tipo_oportunidade_original`.
@@ -28,6 +38,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
   o job `callr` de coleta usa a mesma conexão Postgres do app.
 
 ### Fixed
+- Prazos ausentes em EMBRAPII (formato de data sem “de” antes do ano), Grants.gov (bloco `Important dates` e datas em inglês), NSF (`.program-due-dates`), Humboldt (FAQ/acordeões), Horizon Europe/Quantum (detalhe oficial do tópico EU) e FINEP (detalhe oficial).
+- Parser de datas não quebra mais com meses em inglês (`March/2026`), corrigindo a falha do coletor DOE ASCR.
+- Qualidade de dados passa a distinguir ausência legítima (`fluxo_continuo`, `previsao`, `nao_aplicavel`) de falha de extração e exibe badge para `sem_data_limite`/`prazo_ia_sem_evidencia`.
 - Variações de escrita do tipo (`Edital`/`edital`, `chamada pública`/
   `chamada_publica`, `bolsa`/`fellowship`, `premio`/`award`) não aparecem mais
   como opções duplicadas no filtro.

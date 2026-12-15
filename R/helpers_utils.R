@@ -189,11 +189,11 @@ days_to_deadline <- function(x) {
   as.integer(x - Sys.Date())
 }
 
-classify_status <- function(deadline = NA, start = NA, end = NA, text = NULL) {
+classify_status <- function(deadline = NA, start = NA, end = NA, text = NULL, prazo_status = NA) {
   # Regra temporal única (BUG-01): delega ao motor de status derivado quando
   # disponível, garantindo que coleta e render compartilham as MESMAS regras.
   if (exists("derive_status", mode = "function", inherits = FALSE)) {
-    stored <- derive_status(data_limite = deadline, data_abertura = start, texto_bruto = text %||% "")
+    stored <- derive_status(data_limite = deadline, data_abertura = start, texto_bruto = text %||% "", prazo_status = prazo_status)
     if (length(stored) == 1L && length(deadline) <= 1L && length(start) <= 1L) {
       return(stored)
     }
@@ -346,60 +346,99 @@ parse_money_text <- function(text) {
 
 extract_dates_from_text <- function(text) {
   txt <- text %||% ""
+  if (length(txt) == 0 || is.na(txt) || !nzchar(txt)) {
+    return(as.Date(character()))
+  }
+  txt <- as.character(txt)
+  month_re <- paste0(
+    "(?:janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|",
+    "jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|",
+    "january|february|march|april|may|june|july|august|september|sept|october|oct|november|december|dec)"
+  )
   pats <- c(
+    "\\b\\d{4}-\\d{2}-\\d{2}\\b",
     "\\b\\d{1,2}/\\d{1,2}/\\d{4}\\b",
     "\\b\\d{1,2}/\\d{1,2}/\\d{2}\\b",
-    "\\b\\d{4}-\\d{2}-\\d{2}\\b",
     "\\b\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\b",
-    "\\b\\d{1,2}º?\\s+de\\s+[A-Za-zçãéíóúâêô]+(?:\\s+de)?\\s+\\d{4}\\b",
-    "\\b[A-Za-zçãéíóúâêô]+\\s*/\\s*\\d{4}\\b"
+    sprintf("\\b\\d{1,2}[ºo]?\\s+de\\s+%s(?:\\s+de)?\\s+\\d{4}\\b", month_re),
+    sprintf("\\b%s\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}\\b", month_re),
+    sprintf("\\b\\d{1,2}(?:st|nd|rd|th)?\\s+%s\\.?,?\\s+\\d{4}\\b", month_re),
+    sprintf("\\b%s\\s*/\\s*\\d{4}\\b", month_re)
   )
-  hits <- unique(unlist(lapply(pats, function(p) stringr::str_extract_all(txt, stringr::regex(p, ignore_case = TRUE))[[1]]), use.names = FALSE))
-  hits <- hits[nzchar(hits)]
+  hits <- unique(unlist(lapply(pats, function(p) {
+    tryCatch(stringr::str_extract_all(txt, stringr::regex(p, ignore_case = TRUE))[[1]], error = function(e) character())
+  }), use.names = FALSE))
+  hits <- hits[!is.na(hits) & nzchar(hits)]
   if (length(hits) == 0) {
     return(as.Date(character()))
   }
+
   month_map <- c(
-    janeiro = "01", fevereiro = "02", marco = "03", março = "03", abril = "04", maio = "05", junho = "06",
+    janeiro = "01", fevereiro = "02", marco = "03", abril = "04", maio = "05", junho = "06",
     julho = "07", agosto = "08", setembro = "09", outubro = "10", novembro = "11", dezembro = "12",
     jan = "01", fev = "02", mar = "03", abr = "04", mai = "05", jun = "06",
     jul = "07", ago = "08", set = "09", out = "10", nov = "11", dez = "12",
-    sept = "09", oct = "10", nov = "11", dec = "12"
+    january = "01", february = "02", march = "03", april = "04", may = "05", june = "06",
+    july = "07", august = "08", september = "09", sept = "09", october = "10", oct = "10",
+    november = "11", december = "12", dec = "12"
   )
-  normalize_pt_date <- function(x) {
-    x <- trimws(x)
-    key <- normalize_text(x)
-    # Formato ordinal: "1º de setembro de 2026" -> normalizar para "1 de setembro de 2026"
-    key <- gsub("º", "", key, fixed = TRUE)
-    key <- trimws(key)
-    # Formato "Mes/YYYY" -> dia 15
-    month_year_match <- regmatches(key, regexec("^([a-zçãéíóúâêô]+)\\s*/?\\s*(\\d{4})$", key))[[1]]
-    if (length(month_year_match) == 3) {
-      mo <- month_map[[month_year_match[2]]]
-      if (!is.null(mo)) {
-        return(sprintf("%s-%s-15", month_year_match[3], mo))
-      }
-    }
-    # Formato longo: "1 de setembro de 2026"
-    if (grepl(" de ", key, fixed = TRUE)) {
-      m <- regmatches(key, regexec("(\\d{1,2})\\s+de\\s+([a-zçãéíóúâêô]+)\\s+de\\s*(\\d{4})", key))[[1]]
-      if (length(m) == 4) {
-        mo <- month_map[[m[3]]]
-        if (!is.null(mo)) {
-          return(sprintf("%s-%s-%02d", m[4], mo, as.integer(m[2])))
-        }
-      }
-    }
-    # Formato DD.MM.YYYY
-    if (grepl("\\.", x, fixed = TRUE)) {
-      partes <- strsplit(x, "\\.")[[1]]
-      if (length(partes) == 3 && nchar(partes[3]) == 4) {
-        return(sprintf("%s-%s-%s", partes[3], partes[2], partes[1]))
-      }
-    }
-    x
+  month_num <- function(name) {
+    key <- normalize_text(name %||% "")
+    key <- gsub("\\.", "", key)
+    if (!nzchar(key) || !(key %in% names(month_map))) return(NA_character_)
+    unname(month_map[[key]])
   }
-  parse_date_safe(vapply(hits, normalize_pt_date, character(1)))
+
+  normalize_date_token <- function(x) {
+    x_orig <- trimws(as.character(x))
+    key <- normalize_text(x_orig)
+    key <- gsub("º", "", key, fixed = TRUE)
+    key <- gsub("\\b(\\d{1,2})(st|nd|rd|th)\\b", "\\1", key, perl = TRUE)
+    key <- trimws(key)
+
+    # Formato "Mes/YYYY" (PT ou EN) -> dia 15, com lookup seguro
+    m <- regmatches(key, regexec("^([a-z]+)\\s*/\\s*(\\d{4})$", key))[[1]]
+    if (length(m) == 3L) {
+      mo <- month_num(m[2])
+      if (!is.na(mo)) return(sprintf("%s-%s-15", m[3], mo))
+    }
+
+    # Formato longo PT: "1 de setembro de 2026" / "1 de setembro 2026"
+    m <- regmatches(key, regexec("^(\\d{1,2})\\s+de\\s+([a-z]+)(?:\\s+de)?\\s+(\\d{4})$", key))[[1]]
+    if (length(m) == 4L) {
+      mo <- month_num(m[3])
+      if (!is.na(mo)) return(sprintf("%s-%s-%02d", m[4], mo, as.integer(m[2])))
+    }
+
+    # Formato EN: "Month DD, YYYY" / "Month DD YYYY"
+    key_nocomma <- gsub(",", " ", key, fixed = TRUE)
+    key_nocomma <- gsub("\\s+", " ", trimws(key_nocomma))
+    m <- regmatches(key_nocomma, regexec("^([a-z]+)\\s+(\\d{1,2})\\s+(\\d{4})$", key_nocomma))[[1]]
+    if (length(m) == 4L) {
+      mo <- month_num(m[2])
+      if (!is.na(mo)) return(sprintf("%s-%s-%02d", m[4], mo, as.integer(m[3])))
+    }
+
+    # Formato EN: "DD Month YYYY"
+    m <- regmatches(key_nocomma, regexec("^(\\d{1,2})\\s+([a-z]+)\\s+(\\d{4})$", key_nocomma))[[1]]
+    if (length(m) == 4L) {
+      mo <- month_num(m[3])
+      if (!is.na(mo)) return(sprintf("%s-%s-%02d", m[4], mo, as.integer(m[2])))
+    }
+
+    # Formato DD.MM.YYYY
+    if (grepl("^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$", key)) {
+      partes <- strsplit(key, "\\.", fixed = TRUE)[[1]]
+      if (length(partes) == 3L) return(sprintf("%s-%s-%s", partes[3], partes[2], partes[1]))
+    }
+
+    x_orig
+  }
+
+  vals <- vapply(hits, normalize_date_token, character(1), USE.NAMES = FALSE)
+  parsed <- suppressWarnings(parse_date_safe(vals))
+  parsed <- parsed[!is.na(parsed)]
+  sort(unique(parsed))
 }
 
 make_hash <- function(...) digest::digest(paste(..., collapse = "||"), algo = "xxhash64")
@@ -830,7 +869,60 @@ apply_ai_fields_to_df <- function(ai, target_df, row_idx, inferred_fields) {
   # BUG-07: status_oportunidade NUNCA é preenchido por IA — o sistema deriva
   # por regra temporal (derive_status). O prompt v2 nem retorna esse campo.
   step("idioma", ai$idioma, TRUE)
-  step("data_limite", ai$data_limite, TRUE)
+
+  # Camada 3: guarda de evidência para data_limite.
+  # IA nunca sobrescreve prazo existente, não preenche ausências legítimas
+  # (fluxo contínuo/previsão/não aplicável/recorrente) e só aceita data com
+  # evidência literal no texto e coerente com a data de publicação.
+  .scalar_chr <- function(x) {
+    if (is.null(x) || length(x) == 0L) return(NA_character_)
+    v <- as.character(x[[1L]])
+    if (is.na(v) || !nzchar(trimws(v))) return(NA_character_)
+    trimws(v)
+  }
+  dl_ai_raw <- .scalar_chr(ai$data_limite)
+  if (!is.na(dl_ai_raw)) {
+    dl_ai_parsed <- parse_date_safe(dl_ai_raw)
+    if (!is.na(dl_ai_parsed[[1L]])) {
+      dl_iso <- as.character(dl_ai_parsed[[1L]])
+      if (!"data_limite" %in% names(st$df)) st$df$data_limite <- rep(NA_character_, nrow(st$df))
+      cur_dl <- .scalar_chr(st$df$data_limite[[row_idx]])
+      cur_dl_parsed <- parse_date_safe(cur_dl)
+      has_current_dl <- !is.na(cur_dl_parsed[[1L]])
+      cur_ps <- if ("prazo_status" %in% names(st$df)) normalize_prazo_status(st$df$prazo_status[[row_idx]])[[1L]] else NA_character_
+      blocked_status <- !is.na(cur_ps) && cur_ps %in% c("fluxo_continuo", "previsao", "nao_aplicavel", "recorrente")
+      if (!has_current_dl && !blocked_status) {
+        txt_parts <- c(
+          if ("titulo" %in% names(st$df)) .scalar_chr(st$df$titulo[[row_idx]]) else NA_character_,
+          if ("descricao_resumida" %in% names(st$df)) .scalar_chr(st$df$descricao_resumida[[row_idx]]) else NA_character_,
+          if ("descricao_completa" %in% names(st$df)) .scalar_chr(st$df$descricao_completa[[row_idx]]) else NA_character_,
+          if ("texto_bruto" %in% names(st$df)) .scalar_chr(st$df$texto_bruto[[row_idx]]) else NA_character_
+        )
+        txt_parts <- txt_parts[!is.na(txt_parts) & nzchar(txt_parts)]
+        txt_ev <- paste(txt_parts, collapse = "\n")
+        evid_ok <- deadline_has_text_evidence(txt_ev, dl_iso)
+        pub_candidates <- c(
+          if ("data_publicacao" %in% names(st$df)) .scalar_chr(st$df$data_publicacao[[row_idx]]) else NA_character_,
+          .scalar_chr(ai$data_publicacao)
+        )
+        pub_parsed <- suppressWarnings(parse_date_safe(pub_candidates))
+        pub_valid <- pub_parsed[!is.na(pub_parsed)]
+        pub_ok <- length(pub_valid) == 0L || as.Date(dl_iso) >= pub_valid[[1L]]
+        if (isTRUE(evid_ok) && isTRUE(pub_ok)) {
+          st$df$data_limite[[row_idx]] <- dl_iso
+          for (nm_prazo in c("prazo_status", "prazo_origem", "prazo_evidencia", "prazo_regra")) {
+            if (!nm_prazo %in% names(st$df)) st$df[[nm_prazo]] <- NA_character_
+          }
+          st$df$prazo_status[[row_idx]] <- "definido"
+          st$df$prazo_origem[[row_idx]] <- "ia"
+          ev <- find_deadline_evidence(txt_ev, dl_iso)
+          if (is.na(ev) || !nzchar(ev)) ev <- paste0("data_limite=", dl_iso)
+          st$df$prazo_evidencia[[row_idx]] <- ev
+          st$inferred <- unique(c(st$inferred, "data_limite"))
+        }
+      }
+    }
+  }
   step("data_publicacao", ai$data_publicacao, TRUE)
   step("observacoes", ai$observacoes, FALSE)
   step("modalidade", ai$modalidade, TRUE)
@@ -962,7 +1054,10 @@ extract_dates_contextual <- function(text, window = 120L, log_path = NULL) {
   if (!nzchar(txt)) {
     return(as.Date(character()))
   }
-  keywords <- c("prazo", "deadline", "submiss", "inscri", "until", "due date", "até", "ate", "final")
+  keywords <- c(
+    "prazo", "deadline", "submiss", "inscri", "until", "due date", "due by", "closing",
+    "close date", "apply by", "encerramento", "aplic", "até", "ate", "final"
+  )
   windows <- character()
   for (kw in keywords) {
     matches <- gregexpr(paste0("\\b", kw, ".{0,", window, "}"), txt, ignore.case = TRUE, perl = TRUE)[[1]]
@@ -1029,9 +1124,22 @@ compute_data_quality_score <- function(record) {
   dp <- parse_date_safe(record$data_publicacao %||% NA)
   if (length(dp) > 1L) dp <- dp[[1L]]
 
+  ps_raw <- if (!is.null(record$prazo_status)) normalize_prazo_status(record$prazo_status)[[1L]] else NA_character_
+  ps <- if (is.na(ps_raw)) NA_character_ else ps_raw
+  origem_ia <- identical(tolower(trimws(as.character(record$prazo_origem %||% ""))), "ia")
+  evid <- as.character(record$prazo_evidencia %||% NA_character_)
+  evid_vazia <- length(evid) == 0L || is.na(evid[[1L]]) || !nzchar(trimws(evid[[1L]]))
+
   if (is.na(dl)) {
-    score <- max(0L, score - 30L)
-    flags <- c(flags, "sem_data_limite")
+    ausencia_legitima <- !is.na(ps) && ps %in% c("fluxo_continuo", "previsao", "nao_aplicavel")
+    if (!isTRUE(ausencia_legitima)) {
+      score <- max(0L, score - 30L)
+      flags <- c(flags, "sem_data_limite")
+    }
+  }
+  if (identical(ps, "revisar") || (origem_ia && evid_vazia)) {
+    score <- max(0L, score - 20L)
+    flags <- c(flags, "prazo_ia_sem_evidencia")
   }
   if (!is.na(dl) && !isTRUE(validate_date_consistency(titulo, dl))) {
     score <- max(0L, score - 20L)
@@ -1056,10 +1164,12 @@ quality_badge_html <- function(quality) {
     return("")
   }
   sc <- as.integer(quality$score %||% 100L)
-  if (!is.na(sc) && sc >= 70L) {
+  flags_vec <- as.character(quality$flags %||% character())
+  flags_visiveis <- any(flags_vec %in% c("sem_data_limite", "prazo_ia_sem_evidencia"))
+  if (!is.na(sc) && sc >= 70L && !flags_visiveis) {
     return("")
   }
-  flags <- paste(quality$flags %||% character(), collapse = ", ")
+  flags <- paste(flags_vec, collapse = ", ")
   sprintf(
     "<span class='badge badge-warning' style='background:#f59e0b; color:#1c1917; border-radius:9999px; padding:2px 8px; font-size:0.7rem;' title='Flags: %s'>Qualidade: %d%%</span>",
     htmltools::htmlEscape(flags %||% ""),

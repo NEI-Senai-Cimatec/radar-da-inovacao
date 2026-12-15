@@ -360,6 +360,235 @@ needs_headless <- function(url) {
   grepl("cordis|ec\\.europa|eurekanetwork|research-and-innovation", url, ignore.case = TRUE)
 }
 
+# Fallback de detalhe oficial do tópico EU para prazos/descrição ausentes na busca.
+.walk_json_find <- function(node, target_names) {
+  found <- list()
+  rec <- function(x) {
+    if (is.list(x)) {
+      nms <- names(x)
+      if (!is.null(nms)) {
+        for (nm in intersect(nms, target_names)) {
+          val <- x[[nm]]
+          if (!is.null(val) && length(val) > 0L) found[[nm]] <<- c(found[[nm]], list(val[[1L]]))
+        }
+      }
+      for (v in x) rec(v)
+    }
+  }
+  rec(node)
+  found
+}
+
+parse_eu_topic_detail_payload <- function(payload) {
+  if (is.null(payload)) return(.empty_deadline_info())
+  found <- .walk_json_find(payload, c(
+    "deadlineDate", "callDeadline", "closingDate", "submissionDeadlineDate", "endDate",
+    "descriptionByte", "description", "summary", "startDate", "openingDate",
+    "esST_URL", "url", "title", "callIdentifier"
+  ))
+  first_val <- function(nm) {
+    v <- found[[nm]]
+    if (is.null(v) || length(v) == 0L) return(NA_character_)
+    val <- v[[1L]]
+    if (is.null(val) || length(val) == 0L || all(is.na(val))) return(NA_character_)
+    val <- as.character(val[[1L]])
+    if (!nzchar(trimws(val))) return(NA_character_)
+    trimws(val)
+  }
+  dl_raw <- first_val("deadlineDate")
+  if (is.na(dl_raw)) dl_raw <- first_val("callDeadline")
+  if (is.na(dl_raw)) dl_raw <- first_val("closingDate")
+  if (is.na(dl_raw)) dl_raw <- first_val("submissionDeadlineDate")
+  if (is.na(dl_raw)) dl_raw <- first_val("endDate")
+  dl <- if (!is.na(dl_raw)) parse_date_safe(sub("T.*", "", dl_raw)) else as.Date(NA)
+  start_raw <- first_val("startDate")
+  if (is.na(start_raw)) start_raw <- first_val("openingDate")
+  st <- if (!is.na(start_raw)) parse_date_safe(sub("T.*", "", start_raw)) else as.Date(NA)
+  desc_raw <- first_val("descriptionByte")
+  if (is.na(desc_raw)) desc_raw <- first_val("description")
+  if (is.na(desc_raw)) desc_raw <- first_val("summary")
+  desc <- if (!is.na(desc_raw)) {
+    d <- gsub("<[^>]+>", " ", desc_raw)
+    d <- gsub("&amp;", "&", d)
+    d <- gsub("&nbsp;", " ", d)
+    stringr::str_squish(d)
+  } else NA_character_
+  link <- first_val("esST_URL")
+  if (is.na(link)) link <- first_val("url")
+  info <- .empty_deadline_info()
+  info$data_limite <- if (!is.na(dl)) as.character(dl) else NA_character_
+  info$data_abertura <- if (!is.na(st)) as.character(st) else NA_character_
+  info$descricao <- desc
+  info$link_detalhe <- link
+  info$titulo <- first_val("title")
+  info$call_id <- first_val("callIdentifier")
+  if (!is.na(info$data_limite)) {
+    info$prazo_status <- "definido"
+    info$prazo_origem <- "api_detalhe"
+    info$prazo_evidencia <- desc
+  } else if (!is.na(desc) && nzchar(desc)) {
+    txt_info <- extract_deadline_from_text(desc)
+    if (!is.na(txt_info$data_limite)) {
+      info$data_limite <- txt_info$data_limite
+      info$prazo_status <- "definido"
+      info$prazo_origem <- "api_detalhe"
+      info$prazo_evidencia <- txt_info$prazo_evidencia
+    }
+  }
+  info
+}
+
+fetch_eu_topic_details <- function(call_id, link = NA_character_, log_path = NULL, timeout_sec = 20) {
+  call_id <- trimws(as.character(call_id %||% ""))
+  if (!nzchar(call_id) && !is.na(link) && nzchar(link)) {
+    m <- regmatches(link, regexpr("topic-details/([^/]+?)(\\.json)?$", link, perl = TRUE))
+    if (length(m) > 0L) call_id <- sub("^topic-details/", "", sub("\\.json$", "", m))
+  }
+  if (!nzchar(call_id)) return(.empty_deadline_info())
+
+  template <- Sys.getenv("EU_TOPIC_DETAIL_URL_TEMPLATE", unset = "")
+  candidates <- c(
+    if (nzchar(template)) sub("\\{call_id\\}", utils::URLencode(call_id, reserved = TRUE), template) else character(),
+    sprintf("https://api.tech.ec.europa.eu/search-api/prod/rest/topicDetails/%s?apiKey=SEDIA", utils::URLencode(call_id, reserved = TRUE)),
+    sprintf("https://api.tech.ec.europa.eu/search-api/prod/rest/topic-details/%s?apiKey=SEDIA", utils::URLencode(call_id, reserved = TRUE)),
+    sprintf("https://ec.europa.eu/info/funding-tenders/opportunities/data/topicDetails/%s.json", utils::URLencode(call_id, reserved = TRUE))
+  )
+  for (u in candidates) {
+    if (!nzchar(u)) next
+    resp <- tryCatch({
+      req <- httr2::request(u) |>
+        httr2::req_user_agent(get_random_ua()) |>
+        httr2::req_headers(`Accept` = "application/json, text/plain, */*") |>
+        httr2::req_timeout(timeout_sec)
+      httr2::req_perform(req)
+    }, error = function(e) NULL)
+    if (is.null(resp) || httr2::resp_status(resp) >= 400L) next
+    txt <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
+    if (!nzchar(txt) || !grepl("^\\s*[\\[{]", txt)) next
+    payload <- tryCatch(jsonlite::fromJSON(txt, simplifyVector = FALSE), error = function(e) NULL)
+    if (is.null(payload)) next
+    info <- parse_eu_topic_detail_payload(payload)
+    if (!is.na(info$data_limite)) return(info)
+  }
+  .empty_deadline_info()
+}
+
+apply_eu_deadline_fallback <- function(records, source_label = "HEU", log_path = NULL) {
+  if (is.null(records) || nrow(records) == 0L) return(records)
+  n <- nrow(records)
+  source_code <- switch(
+    tolower(source_label),
+    "heu" = "horizon_europe", "horizon_europe" = "horizon_europe",
+    "erc" = "erc", "quantum" = "quantum", "eu_quantum" = "quantum",
+    tolower(source_label)
+  )
+  for (nm in c("prazo_status", "prazo_origem", "prazo_evidencia", "prazo_regra")) {
+    if (!nm %in% names(records)) records[[nm]] <- NA_character_
+  }
+  for (i in seq_len(n)) {
+    dl <- suppressWarnings(parse_date_safe(records$data_limite[[i]]))
+    if (!is.na(dl[[1L]])) {
+      records$data_limite[[i]] <- as.character(dl[[1L]])
+      ps <- normalize_prazo_status(records$prazo_status[[i]])[[1L]]
+      if (is.na(ps)) records$prazo_status[[i]] <- "definido"
+      if (is.na(records$prazo_origem[[i]]) || !nzchar(records$prazo_origem[[i]])) records$prazo_origem[[i]] <- "api"
+    } else {
+      records$data_limite[[i]] <- NA_character_
+      ps <- normalize_prazo_status(records$prazo_status[[i]])[[1L]]
+      if (is.na(ps)) records$prazo_status[[i]] <- "nao_identificado"
+    }
+    # Corrige URL malformada gerada quando o callIdentifier veio vazio na API
+    ld <- as.character(records$link_detalhe[[i]] %||% "")
+    if (grepl("topicDetails/\\.json$", ld, perl = TRUE)) {
+      cid <- as.character(records$subtitulo[[i]] %||% "")
+      if (!nzchar(cid) || startsWith(cid, "ref_")) cid <- as.character(records$titulo[[i]] %||% "")
+      if (nzchar(cid) && grepl("^(HORIZON|ERC|H2020)", cid)) {
+        records$link_detalhe[[i]] <- paste0(
+          "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/",
+          utils::URLencode(cid, reserved = TRUE)
+        )
+      }
+    }
+  }
+
+  missing_idx <- which(is.na(suppressWarnings(parse_date_safe(records$data_limite))))
+  if (length(missing_idx) > 0L) {
+    # Tenta recuperar por texto armazenado antes de chamar a API de detalhe
+    for (i in missing_idx) {
+      txt <- collapse_non_empty(records$titulo[[i]], records$descricao_resumida[[i]], records$descricao_completa[[i]], records$texto_bruto[[i]], sep = "\n")
+      info <- tryCatch(extract_deadline_from_text(txt, source = source_code), error = function(e) .empty_deadline_info())
+      if (!is.na(info$data_limite)) {
+        records$data_limite[[i]] <- as.character(info$data_limite)
+        records$prazo_status[[i]] <- "definido"
+        records$prazo_origem[[i]] <- "coletor"
+        records$prazo_evidencia[[i]] <- info$prazo_evidencia
+        records$prazo_regra[[i]] <- info$prazo_regra
+      } else if (!identical(info$prazo_status, "nao_identificado")) {
+        records$prazo_status[[i]] <- info$prazo_status
+        if (is.na(records$prazo_evidencia[[i]])) records$prazo_evidencia[[i]] <- info$prazo_evidencia
+      }
+    }
+    missing_idx <- which(is.na(suppressWarnings(parse_date_safe(records$data_limite))))
+    if (length(missing_idx) > 0L) {
+      ps_now <- normalize_prazo_status(records$prazo_status[missing_idx])
+      missing_idx <- missing_idx[is.na(ps_now) | ps_now == "nao_identificado"]
+    }
+    if (length(missing_idx) > 0L && !is.null(log_path)) {
+      log_write(log_path, "WARN", sprintf("%s: %d registro(s) sem data_limite; tentando detalhe oficial do tópico...", source_label, length(missing_idx)))
+    }
+    for (i in missing_idx) {
+      call_id <- as.character(records$subtitulo[[i]] %||% "")
+      if (!nzchar(call_id) || startsWith(call_id, "ref_")) call_id <- as.character(records$titulo[[i]] %||% "")
+      det <- tryCatch(
+        fetch_eu_topic_details(call_id, link = records$link_detalhe[[i]], log_path = log_path),
+        error = function(e) .empty_deadline_info()
+      )
+      if (!is.na(det$data_limite)) {
+        records$data_limite[[i]] <- det$data_limite
+        records$prazo_status[[i]] <- "definido"
+        records$prazo_origem[[i]] <- "api_detalhe"
+        records$prazo_evidencia[[i]] <- det$prazo_evidencia %||% NA_character_
+        if (!is.na(det$data_abertura) && (is.na(records$data_abertura[[i]]) || !nzchar(records$data_abertura[[i]]))) {
+          records$data_abertura[[i]] <- det$data_abertura
+        }
+        if (!is.na(det$descricao) && nzchar(det$descricao)) {
+          cur_txt <- as.character(records$texto_bruto[[i]] %||% "")
+          if (nchar(cur_txt) < 150L) records$texto_bruto[[i]] <- paste(records$titulo[[i]], det$descricao, sep = "\n\n")
+          cur_desc <- as.character(records$descricao_resumida[[i]] %||% "")
+          if (is.na(cur_desc) || !nzchar(cur_desc) || identical(cur_desc, records$titulo[[i]])) {
+            records$descricao_resumida[[i]] <- substr(det$descricao, 1, 500)
+          }
+          if (is.na(records$descricao_completa[[i]]) || !nzchar(records$descricao_completa[[i]])) {
+            records$descricao_completa[[i]] <- det$descricao
+          }
+        }
+        if (!is.na(det$link_detalhe) && nzchar(det$link_detalhe) && !grepl("topicDetails/\\.json$", det$link_detalhe, perl = TRUE)) {
+          records$link_detalhe[[i]] <- det$link_detalhe
+        }
+        if (!is.null(log_path)) log_write(log_path, "INFO", sprintf("%s: detalhe oficial preencheu prazo '%s' para '%s'", source_label, det$data_limite, substr(call_id, 1, 55)))
+      } else if (!is.null(log_path)) {
+        log_write(log_path, "WARN", sprintf("%s: detalhe oficial sem prazo para '%s'", source_label, substr(call_id, 1, 55)))
+      }
+    }
+  }
+
+  # Classifica ausências restantes (inclui fluxo contínuo/previsão/não aplicável)
+  for (i in seq_len(n)) {
+    dl <- suppressWarnings(parse_date_safe(records$data_limite[[i]]))
+    if (!is.na(dl[[1L]])) next
+    ps <- normalize_prazo_status(records$prazo_status[[i]])[[1L]]
+    if (is.na(ps) || identical(ps, "nao_identificado")) {
+      records$prazo_status[[i]] <- classify_prazo_absence(
+        text = collapse_non_empty(records$descricao_resumida[[i]], records$descricao_completa[[i]], records$texto_bruto[[i]], sep = "\n"),
+        title = as.character(records$titulo[[i]] %||% ""),
+        url = as.character(records$link_detalhe[[i]] %||% ""),
+        source = source_code
+      )
+    }
+  }
+  filter_current_eu_records(records, log_path = log_path, source_label = source_label)
+}
+
 # Fallback oficial CORDIS/EC para prazos ausentes em fontes UE (BUG-06)
 parse_cordis_payload <- function(payload) {
   empty <- tibble::tibble(
@@ -974,7 +1203,9 @@ extract_detail_bundle <- function(detail_url = NA_character_, page_url = NA_char
     detail_subtitle = NA_character_,
     detail_summary = NA_character_,
     full_text = NA_character_,
-    pdf_url = pdf_url
+    pdf_url = pdf_url,
+    page_text = NA_character_,
+    deadline_info = NULL
   )
 
   if (!is.na(detail_url) && nzchar(detail_url)) {
@@ -992,6 +1223,20 @@ extract_detail_bundle <- function(detail_url = NA_character_, page_url = NA_char
         if (length(para_txt) > 0) {
           out$detail_summary <- stringr::str_squish(stringr::str_sub(paste(utils::head(para_txt, 4), collapse = " "), 1, 900))
           out$full_text <- stringr::str_squish(stringr::str_sub(paste(para_txt, collapse = "\n"), 1, 20000))
+        }
+      }
+
+      out$page_text <- tryCatch(extract_visible_text_from_html(det$html), error = function(e) NA_character_)
+      out$deadline_info <- tryCatch(
+        extract_deadline_from_html(det$html, url = detail_url),
+        error = function(e) .empty_deadline_info()
+      )
+      if (!is.null(out$deadline_info) && !is.na(out$deadline_info$prazo_evidencia) &&
+          nzchar(out$deadline_info$prazo_evidencia) &&
+          !grepl(out$deadline_info$prazo_evidencia, out$full_text %||% "", fixed = TRUE)) {
+        out$full_text <- collapse_non_empty(out$full_text, out$deadline_info$prazo_evidencia, sep = "\n")
+        if (is.na(out$detail_summary) || !nzchar(out$detail_summary)) {
+          out$detail_summary <- stringr::str_squish(stringr::str_sub(out$deadline_info$prazo_evidencia, 1, 900))
         }
       }
 
@@ -1059,7 +1304,7 @@ extract_text_from_pdf <- function(pdf_url, log_path = NULL) {
 }
 
 
-extract_core_record <- function(source_row, input_title = NA_character_, input_subtitle = NA_character_, input_summary = NA_character_, input_full_text = NA_character_, page_url = NA_character_, detail_url = NA_character_, pdf_url = NA_character_, page_no = 1L) {
+extract_core_record <- function(source_row, input_title = NA_character_, input_subtitle = NA_character_, input_summary = NA_character_, input_full_text = NA_character_, page_url = NA_character_, detail_url = NA_character_, pdf_url = NA_character_, page_no = 1L, deadline_info = NULL) {
   source_id <- source_row$id_fonte[[1]]
   entity_name <- source_row$sigla[[1]] %||% source_row$nome_fonte[[1]]
 
@@ -1070,15 +1315,24 @@ extract_core_record <- function(source_row, input_title = NA_character_, input_s
 
   raw_text <- collapse_non_empty(v_title, v_subtitle, v_summary, v_full_text, sep = "\n")
   dates <- extract_dates_from_text(raw_text)
-  # BUG-03: prazo vem de janelas contextuais (nunca de rodapé/"última atualização")
-  ctx_dates <- extract_dates_contextual(raw_text)
-  deadline <- if (length(ctx_dates) > 0 && any(!is.na(ctx_dates))) {
-    suppressWarnings(max(ctx_dates, na.rm = TRUE))
-  } else if (length(dates) > 0 && any(!is.na(dates))) {
-    suppressWarnings(max(dates, na.rm = TRUE))
-  } else {
-    as.Date(NA)
+  # Camada 2: extração determinística com semântica explícita de ausência.
+  info <- deadline_info
+  if (is.null(info) || !is.list(info)) {
+    info <- tryCatch(extract_deadline_from_text(raw_text, source = source_id), error = function(e) .empty_deadline_info())
   }
+  if (is.null(info) || (is.na(info$data_limite) && identical(info$prazo_status, "nao_identificado"))) {
+    info_status <- tryCatch(
+      classify_prazo_absence(
+        text = raw_text, title = v_title %||% "", url = dplyr::coalesce(detail_url, pdf_url, page_url, ""),
+        source = source_id
+      ),
+      error = function(e) "nao_identificado"
+    )
+    if (is.null(info)) info <- .empty_deadline_info()
+    info$prazo_status <- info_status
+  }
+  deadline <- parse_date_safe(info$data_limite)
+  if (is.na(deadline[[1L]])) deadline <- as.Date(NA)
   pub_date <- if (length(dates) > 0 && any(!is.na(dates))) suppressWarnings(min(dates, na.rm = TRUE)) else as.Date(NA)
   money <- parse_money_text(raw_text)
   main_url <- pick_first_nonempty(detail_url, pdf_url, page_url, source_row$url_oportunidades[[1]])
@@ -1109,7 +1363,7 @@ extract_core_record <- function(source_row, input_title = NA_character_, input_s
     data_abertura = NA_character_,
     data_limite = as.character(deadline),
     data_encerramento = NA_character_,
-    status_oportunidade = classify_status(deadline = deadline, text = raw_text)[[1]],
+    status_oportunidade = classify_status(deadline = deadline, text = raw_text, prazo_status = info$prazo_status)[[1]],
     link_origem = as.character(pick_first_nonempty(page_url, source_row$url_oportunidades[[1]])),
     link_detalhe = as.character(null_if_empty(detail_url)),
     link_documento_pdf = as.character(null_if_empty(pdf_url)),
@@ -1121,7 +1375,11 @@ extract_core_record <- function(source_row, input_title = NA_character_, input_s
     fonte_oficial = as.character(source_id),
     data_hora_coleta = as.character(Sys.time()),
     hash_deduplicacao = NA_character_,
-    campos_inferidos_ia = ""
+    campos_inferidos_ia = "",
+    prazo_status = normalize_prazo_status(info$prazo_status)[[1]] %||% "nao_identificado",
+    prazo_origem = if (!is.na(deadline[[1L]])) "coletor" else NA_character_,
+    prazo_evidencia = info$prazo_evidencia %||% NA_character_,
+    prazo_regra = info$prazo_regra %||% NA_character_
   )
 
   hash_val <- digest::digest(paste0(rec$titulo, rec$link_origem), algo = "xxhash64")
@@ -1185,7 +1443,9 @@ enrich_record_with_ai <- function(record, log_path = NULL, retries = 3L) {
   }
 
   if (length(ai) > 0) {
-    validated <- validate_ai_schema(ai)
+    txt_valid <- collapse_non_empty(record$titulo[[1]], record$descricao_resumida[[1]], record$descricao_completa[[1]], record$texto_bruto[[1]], sep = "\n")
+    pub_valid <- if (!is.null(record$data_publicacao) && length(record$data_publicacao) >= 1L) as.character(record$data_publicacao[[1]]) else NA_character_
+    validated <- validate_ai_schema(ai, raw_text = txt_valid, data_publicacao = pub_valid)
     if (!isTRUE(validated$valid)) {
       if (!is.null(log_path)) {
         for (e in validated$errors) log_write(log_path, "WARN", sprintf("Validação de schema IA: %s", e))
@@ -1471,7 +1731,9 @@ enrich_records_parallel <- function(df, log_path = NULL, conn = NULL) {
     if (!is.null(norm_res) && !is.null(norm_res$output)) ai <- norm_res$output
 
     # Validação de schema (preserva resumo/título/elegibilidade; limpa status e tokens inválidos)
-    validated <- tryCatch(validate_ai_schema(ai), error = function(e) NULL)
+    txt_valid <- collapse_non_empty(df$titulo[[i]], df$descricao_resumida[[i]], df$descricao_completa[[i]], df$texto_bruto[[i]], sep = "\n")
+    pub_valid <- if (!is.null(df$data_publicacao) && length(df$data_publicacao) >= i) as.character(df$data_publicacao[[i]]) else NA_character_
+    validated <- tryCatch(validate_ai_schema(ai, raw_text = txt_valid, data_publicacao = pub_valid), error = function(e) NULL)
     if (!is.null(validated)) {
       if (!isTRUE(validated$valid) && !is.null(log_path)) {
         for (ve in validated$errors) {
@@ -1573,7 +1835,8 @@ ensure_record_schema <- function(df) {
     "data_encerramento", "status_oportunidade", "link_origem", "link_detalhe",
     "link_documento_pdf", "idioma", "localidade", "observacoes", "texto_bruto",
     "pagina_coletada", "fonte_oficial", "data_hora_coleta", "hash_deduplicacao", "campos_inferidos_ia",
-    "enrichment_status", "enrichment_model", "enrichment_at", "enrichment_error"
+    "enrichment_status", "enrichment_model", "enrichment_at", "enrichment_error",
+    "prazo_status", "prazo_origem", "prazo_evidencia", "prazo_regra"
   )
   if (is.null(df) || nrow(df) == 0) {
     out <- as.list(rep(NA_character_, length(schema_cols)))
@@ -1659,8 +1922,66 @@ finalize_records <- function(df, fonte_oficial = NULL, log_path = NULL) {
     }
   }
 
+  # Camada 1/2: preenche semântica de prazo (status/origem/evidência/regra)
+  # quando ainda não veio do coletor; recupera datas do texto com evidência.
+  for (i in seq_len(nrow(df))) {
+    cur_ps <- normalize_prazo_status(df$prazo_status[[i]])[[1L]]
+    cur_orig <- as.character(df$prazo_origem[[i]] %||% NA_character_)
+    if (is.na(cur_orig) || !nzchar(cur_orig)) cur_orig <- NA_character_
+    cur_ev <- as.character(df$prazo_evidencia[[i]] %||% NA_character_)
+    if (is.na(cur_ev) || !nzchar(cur_ev)) cur_ev <- NA_character_
+    cur_regra <- as.character(df$prazo_regra[[i]] %||% NA_character_)
+    if (is.na(cur_regra) || !nzchar(cur_regra)) cur_regra <- NA_character_
+
+    dl_i <- parse_date_safe(df$data_limite[[i]])
+    if (!is.na(dl_i[[1L]])) {
+      df$data_limite[[i]] <- as.character(dl_i[[1L]])
+      if (is.na(cur_ps)) cur_ps <- "definido"
+      if (is.na(cur_orig)) {
+        campos_txt <- as.character(df$campos_inferidos_ia[[i]] %||% "")
+        cur_orig <- if (grepl("data_limite", campos_txt, fixed = TRUE)) "ia" else "coletor"
+      }
+      if (is.na(cur_ev)) {
+        txt_ev <- collapse_non_empty(df$descricao_resumida[[i]], df$descricao_completa[[i]], df$texto_bruto[[i]], sep = "\n")
+        if (deadline_has_text_evidence(txt_ev, as.character(dl_i[[1L]]))) {
+          cur_ev <- find_deadline_evidence(txt_ev, as.character(dl_i[[1L]]))
+        }
+      }
+    } else if (is.na(cur_ps)) {
+      fonte_i <- dplyr::coalesce(df$fonte_oficial[[i]], fonte_oficial)
+      url_i <- dplyr::coalesce(df$link_detalhe[[i]], df$link_documento_pdf[[i]], df$link_origem[[i]], "")
+      txt_i <- collapse_non_empty(df$titulo[[i]], df$descricao_resumida[[i]], df$descricao_completa[[i]], df$texto_bruto[[i]], sep = "\n")
+      info_i <- tryCatch(extract_deadline_from_text(txt_i, source = fonte_i), error = function(e) .empty_deadline_info())
+      if (!is.na(info_i$data_limite)) {
+        df$data_limite[[i]] <- as.character(info_i$data_limite)
+        cur_ps <- normalize_prazo_status(info_i$prazo_status)[[1L]]
+        if (is.na(cur_ps) || !nzchar(cur_ps)) cur_ps <- "definido"
+        if (is.na(cur_orig)) cur_orig <- "coletor"
+        if (is.na(cur_ev)) cur_ev <- info_i$prazo_evidencia
+        if (is.na(cur_regra)) cur_regra <- info_i$prazo_regra
+      } else {
+        info_status <- normalize_prazo_status(info_i$prazo_status)[[1L]]
+        if (!is.na(info_status) && nzchar(info_status) && !identical(info_status, "nao_identificado")) {
+          cur_ps <- info_status
+          if (is.na(cur_ev)) cur_ev <- info_i$prazo_evidencia
+          if (is.na(cur_regra)) cur_regra <- info_i$prazo_regra
+        } else {
+          cur_ps <- classify_prazo_absence(
+            text = txt_i, title = dplyr::coalesce(df$titulo[[i]], ""),
+            url = url_i, source = fonte_i
+          )
+          if (is.na(cur_ev)) cur_ev <- info_i$prazo_evidencia
+        }
+      }
+    }
+    df$prazo_status[[i]] <- cur_ps
+    df$prazo_origem[[i]] <- cur_orig
+    df$prazo_evidencia[[i]] <- cur_ev
+    df$prazo_regra[[i]] <- cur_regra
+  }
+
   lang_guess <- infer_language_simple(df$texto_bruto)
-  status_guess <- classify_status(df$data_limite, df$data_abertura, df$data_encerramento, df$texto_bruto)
+  status_guess <- classify_status(df$data_limite, df$data_abertura, df$data_encerramento, df$texto_bruto, prazo_status = df$prazo_status)
   area_guess <- vapply(df$texto_bruto, infer_area_from_text_one, character(1))
 
   df |>
@@ -1708,7 +2029,8 @@ collect_listing_with_pagination <- function(source_row, first_url, max_pages = 5
           detail_subtitle = NA_character_,
           detail_summary = one$summary[[1]],
           full_text = one$source_text[[1]],
-          pdf_url = one$pdf_url[[1]]
+          pdf_url = one$pdf_url[[1]],
+          deadline_info = NULL
         )
 
         if (isTRUE(follow_details) && !is.na(one$detail_url[[1]]) && nzchar(one$detail_url[[1]])) {
@@ -1736,7 +2058,8 @@ collect_listing_with_pagination <- function(source_row, first_url, max_pages = 5
           page_url = current_url,
           detail_url = one$detail_url[[1]],
           pdf_url = pick_first_nonempty(detail_bundle$pdf_url, one$pdf_url[[1]]),
-          page_no = page_no
+          page_no = page_no,
+          deadline_info = detail_bundle$deadline_info
         )
       })
 
@@ -2102,6 +2425,31 @@ collect_capes <- function(source_row, max_pages, max_records, use_ai, log_path) 
   list(records = finalize_records(recs), pages_visited = 1L, last_url = page_url)
 }
 
+.find_finep_deadline_field <- function(x, depth = 0L) {
+  if (depth > 6L || is.null(x)) return(NA_character_)
+  if (is.list(x)) {
+    nms <- names(x)
+    if (!is.null(nms)) {
+      for (nm in nms) {
+        nm_low <- tolower(nm)
+        if (grepl("publicacao|alteracao|created|modified|datecreated|datemodified", nm_low)) next
+        if (grepl("(prazo|deadline|data.*(limite|final|encerramento|proposta|submiss))", nm_low, perl = TRUE)) {
+          val <- x[[nm]]
+          if (!is.null(val) && length(val) > 0L && !is.na(val[[1L]]) && nzchar(trimws(as.character(val[[1L]])))) {
+            d <- suppressWarnings(parse_date_safe(sub("T.*", "", as.character(val[[1L]]))))
+            if (!is.na(d[[1L]])) return(as.character(d[[1L]]))
+          }
+        }
+      }
+    }
+    for (v in x) {
+      res <- .find_finep_deadline_field(v, depth + 1L)
+      if (!is.na(res) && nzchar(res)) return(res)
+    }
+  }
+  NA_character_
+}
+
 collect_finep <- function(source_row, max_pages, max_records, use_ai, log_path) {
   #' Coleta oportunidades da FINEP via API REST pública (Liferay Headless Delivery)
   #' Filtra automaticamente por: situação = Aberta
@@ -2208,6 +2556,24 @@ collect_finep <- function(source_row, max_pages, max_records, use_ai, log_path) 
     return(list(records = tibble::tibble(), pages_visited = as.integer(page - 1L), last_url = NA_character_))
   }
 
+  # Camada 2: para itens sem prazoProposto no listing, consulta detalhe oficial.
+  all_items <- lapply(all_items, function(item) {
+    tem_prazo <- !is.null(item$prazoProposto) && length(item$prazoProposto) > 0L &&
+      !is.na(item$prazoProposto[[1L]]) && nzchar(trimws(as.character(item$prazoProposto[[1L]])))
+    if (tem_prazo) return(item)
+    det <- tryCatch({
+      resp <- httr::GET(sprintf("%s/%s", base_url, item$id), httr::timeout(20))
+      if (httr::status_code(resp) == 200) httr::content(resp, as = "parsed", type = "application/json") else NULL
+    }, error = function(e) NULL)
+    val <- .find_finep_deadline_field(det)
+    if (!is.na(val) && nzchar(val)) {
+      item$prazoProposto <- val
+    } else {
+      .log("WARN", sprintf("FINEP: prazo não informado pela fonte para '%s' (id %s)", item$titulo %||% "", item$id %||% ""))
+    }
+    item
+  })
+
   records <- lapply(all_items, function(item) {
     # Montar link de detalhe
     link_detalhe <- sprintf("https://www.finep.gov.br/e/chamada-publica/222684/%d", item$id)
@@ -2219,11 +2585,39 @@ collect_finep <- function(source_row, max_pages, max_records, use_ai, log_path) 
       NA_character_
     }
 
-    data_limite <- if (!is.null(item$prazoProposto)) {
-      as.character(as.Date(sub("T.*", "", item$prazoProposto)))
+    data_limite <- if (!is.null(item$prazoProposto) && length(item$prazoProposto) > 0L && !is.na(item$prazoProposto[[1L]]) && nzchar(as.character(item$prazoProposto[[1L]]))) {
+      as.character(as.Date(sub("T.*", "", as.character(item$prazoProposto[[1L]]))))
     } else {
       NA_character_
     }
+
+    info_prazo <- tryCatch(
+      extract_deadline_from_text(
+        paste(item$titulo %||% "", item$descricaoRawText %||% "", sep = "\n"),
+        source = "finep"
+      ),
+      error = function(e) .empty_deadline_info()
+    )
+    if (is.na(data_limite) && !is.na(info_prazo$data_limite)) {
+      data_limite <- info_prazo$data_limite
+    }
+    prazo_status_f <- if (!is.na(data_limite)) {
+      "definido"
+    } else if (!is.na(info_prazo$prazo_status) && info_prazo$prazo_status %in% c("fluxo_continuo", "previsao")) {
+      info_prazo$prazo_status
+    } else {
+      classify_prazo_absence(
+        text = paste(item$titulo %||% "", item$descricaoRawText %||% ""),
+        title = item$titulo %||% "", url = link_detalhe, source = "finep"
+      )
+    }
+    prazo_origem_f <- if (!is.na(data_limite)) {
+      if (!is.null(item$prazoProposto)) "api" else "coletor"
+    } else NA_character_
+    prazo_evidencia_f <- if (!is.na(data_limite)) {
+      find_deadline_evidence(paste(item$titulo %||% "", item$descricaoRawText %||% ""), data_limite)
+    } else info_prazo$prazo_evidencia
+    if (is.na(prazo_evidencia_f)) prazo_evidencia_f <- info_prazo$prazo_evidencia
 
     # Extrair público alvo
     publico_alvo <- if (length(item$publicoAlvo) > 0) {
@@ -2287,7 +2681,7 @@ collect_finep <- function(source_row, max_pages, max_records, use_ai, log_path) 
       data_abertura = NA_character_,
       data_limite = data_limite,
       data_encerramento = NA_character_,
-      status_oportunidade = "aberto",
+      status_oportunidade = classify_status(deadline = data_limite, text = item$titulo, prazo_status = prazo_status_f)[[1]],
       link_origem = "https://www.finep.gov.br/oportunidades",
       link_detalhe = link_detalhe,
       link_documento_pdf = NA_character_,
@@ -2299,7 +2693,11 @@ collect_finep <- function(source_row, max_pages, max_records, use_ai, log_path) 
       fonte_oficial = "finep",
       data_hora_coleta = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
       hash_deduplicacao = hash_dedup,
-      campos_inferidos_ia = NA_character_
+      campos_inferidos_ia = NA_character_,
+      prazo_status = prazo_status_f,
+      prazo_origem = prazo_origem_f,
+      prazo_evidencia = prazo_evidencia_f %||% NA_character_,
+      prazo_regra = info_prazo$prazo_regra %||% NA_character_
     )
   })
 
@@ -2675,26 +3073,8 @@ collect_horizon_europe <- function(source_row, max_pages, max_records, use_ai, l
 
   records <- dplyr::bind_rows(record_list)
 
-  # BUG-06: fallback CORDIS API para prazos ausentes (portais JS/CDN)
-  missing_idx <- which(is.na(records$data_limite) | !nzchar(dplyr::coalesce(records$data_limite, "")))
-  if (length(missing_idx) > 0L) {
-    .log("WARN", sprintf("%d registro(s) HEU sem data_limite. Tentando fallback CORDIS API...", length(missing_idx)))
-    for (i in utils::head(missing_idx, 10L)) {
-      q <- dplyr::coalesce(records$subtitulo[[i]], records$titulo[[i]], "")
-      if (!nzchar(q)) next
-      cordis <- tryCatch(
-        fetch_cordis_api(q),
-        error = function(e) tibble::tibble(titulo = character(), topic = character(), deadline = character(), url = character(), resumo = character())
-      )
-      if (nrow(cordis) > 0L) {
-        dl <- parse_date_safe(cordis$deadline[[1L]])
-        if (!is.na(dl[[1L]])) {
-          records$data_limite[[i]] <- as.character(dl[[1L]])
-          .log("INFO", sprintf("CORDIS preencheu prazo '%s' para '%s'", as.character(dl[[1L]]), substr(q, 1, 45)))
-        }
-      }
-    }
-  }
+  # Camada 2/4: fallback de detalhe oficial + filtro de chamadas antigas
+  records <- apply_eu_deadline_fallback(records, source_label = "HEU", log_path = log_path)
 
   .log("INFO", sprintf("HEU: %d registros finais coletados", nrow(records)))
 
@@ -2983,28 +3363,8 @@ collect_erc <- function(source_row, max_pages, max_records, use_ai, log_path) {
     )
   })
 
+  records <- apply_eu_deadline_fallback(records, source_label = "ERC", log_path = log_path)
   .log("INFO", sprintf("ERC: %d registros finais coletados", nrow(records)))
-
-  # BUG-06: fallback CORDIS API para prazos ausentes (portais JS/CDN)
-  missing_idx <- which(is.na(records$data_limite) | !nzchar(dplyr::coalesce(records$data_limite, "")))
-  if (length(missing_idx) > 0L) {
-    .log("WARN", sprintf("%d registro(s) ERC sem data_limite. Tentando fallback CORDIS API...", length(missing_idx)))
-    for (i in utils::head(missing_idx, 10L)) {
-      q <- dplyr::coalesce(records$subtitulo[[i]], records$titulo[[i]], "")
-      if (!nzchar(q)) next
-      cordis <- tryCatch(
-        fetch_cordis_api(q),
-        error = function(e) tibble::tibble(titulo = character(), topic = character(), deadline = character(), url = character(), resumo = character())
-      )
-      if (nrow(cordis) > 0L) {
-        dl <- parse_date_safe(cordis$deadline[[1L]])
-        if (!is.na(dl[[1L]])) {
-          records$data_limite[[i]] <- as.character(dl[[1L]])
-          .log("INFO", sprintf("CORDIS preencheu prazo '%s' para '%s'", as.character(dl[[1L]]), substr(q, 1, 45)))
-        }
-      }
-    }
-  }
 
   return(list(records = records, pages_visited = length(search_terms), last_url = api_url))
 }
@@ -3740,6 +4100,32 @@ collect_all_sources <- function(conn, source_ids = NULL, max_pages = 5, max_reco
       })
     }
 
+    # Camada 4: auditoria estruturada de prazos por fonte/registro
+    if (nrow(recs) > 0) {
+      sum_prazos <- summarize_deadline_status(recs)
+      log_write(log_path, "INFO", format_deadline_audit_message(sum_prazos, sid))
+      log_metric(
+        conn, sid, "missing_deadline", sum_prazos$sem_prazo,
+        list(source_id = sid, total = sum_prazos$total, por_status = as.list(sum_prazos$por_status))
+      )
+      if (sum_prazos$sem_prazo > 0) {
+        dl_vec <- suppressWarnings(parse_date_safe(recs$data_limite))
+        miss_rows <- which(is.na(dl_vec))
+        for (idx in unname(miss_rows)) {
+          log_write(
+            log_path, "WARN",
+            sprintf(
+              "prazo ausente [%s] id=%s status=%s titulo='%s'",
+              sid,
+              as.character(recs$id_registro[[idx]] %||% ""),
+              as.character(recs$prazo_status[[idx]] %||% "nao_identificado"),
+              substr(as.character(recs$titulo[[idx]] %||% ""), 1L, 80L)
+            )
+          )
+        }
+      }
+    }
+
     n_inserted <- tryCatch(upsert_opportunities(conn, recs), error = function(e) {
       log_write(log_path, "ERROR", sprintf("Falha ao inserir registros da fonte %s: %s", sid, e$message))
       0L
@@ -3765,6 +4151,13 @@ collect_all_sources <- function(conn, source_ids = NULL, max_pages = 5, max_reco
     seed_demo_opportunities(conn)
     final_df <- tibble::as_tibble(DBI::dbReadTable(conn, "oportunidades"))
   }
+
+  sum_all_prazos <- summarize_deadline_status(final_df)
+  log_write(log_path, "INFO", format_deadline_audit_message(sum_all_prazos, "base_final"))
+  log_metric(
+    conn, "base", "missing_deadline", sum_all_prazos$sem_prazo,
+    list(total = sum_all_prazos$total, por_status = as.list(sum_all_prazos$por_status))
+  )
 
   exports <- NULL
   if (isTRUE(do_export)) exports <- save_collection_exports(final_df, export_dir, prefix = "funding_intelligence_base", log_path = log_path)
@@ -4621,11 +5014,32 @@ collect_embrapii <- function(source_row, max_pages, max_records, use_ai, log_pat
     hash_input <- paste0(titulo, "|", detail_url)
     hash_dedup <- digest::digest(hash_input, algo = "xxhash64")
 
-    # Determine publication year from data-year or current year
+    # Determine publication year (data-year ou ano explícito no título; evita manter chamadas antigas)
     pub_year <- if (!is.na(year_val) && nzchar(year_val) && year_val != "0") {
       year_val
     } else {
-      format(Sys.time(), "%Y")
+      ty <- stringr::str_extract(titulo, "\\b20[0-9]{2}\\b")
+      if (!is.na(ty)) ty else NA_character_
+    }
+    data_pub <- if (!is.na(pub_year) && nzchar(pub_year)) paste0(pub_year, "-01-01") else NA_character_
+
+    info_prazo <- if (!is.na(detail$data_limite) && nzchar(detail$data_limite)) {
+      list(
+        data_limite = detail$data_limite,
+        prazo_status = "definido",
+        prazo_origem = "html",
+        prazo_evidencia = find_deadline_evidence(paste(titulo, descricao), detail$data_limite),
+        prazo_regra = NA_character_
+      )
+    } else {
+      tmp <- extract_deadline_from_text(paste(titulo, descricao), source = "embrapii")
+      if (is.na(tmp$prazo_status) || identical(tmp$prazo_status, "nao_identificado")) {
+        tmp$prazo_status <- classify_prazo_absence(
+          text = paste(titulo, descricao), title = titulo, url = detail_url, source = "embrapii"
+        )
+      }
+      tmp$prazo_origem <- if (!is.na(tmp$data_limite)) "html" else NA_character_
+      tmp
     }
 
     records[[i]] <- tibble::tibble(
@@ -4646,11 +5060,11 @@ collect_embrapii <- function(source_row, max_pages, max_records, use_ai, log_pat
       instituicao_financiadora = "EMBRAPII",
       valor_financiado = NA_real_,
       moeda = NA_character_,
-      data_publicacao = NA_character_,
+      data_publicacao = data_pub,
       data_abertura = detail$data_abertura %||% NA_character_,
       data_limite = detail$data_limite %||% NA_character_,
       data_encerramento = NA_character_,
-      status_oportunidade = classify_status(deadline = detail$data_limite, text = titulo)[[1]],
+      status_oportunidade = classify_status(deadline = detail$data_limite, text = titulo, prazo_status = info_prazo$prazo_status %||% NA)[[1]],
       link_origem = transparency_url,
       link_detalhe = detail_url,
       link_documento_pdf = if (length(detail$docs) > 0) detail$docs[[1]] else NA_character_,
@@ -4662,7 +5076,11 @@ collect_embrapii <- function(source_row, max_pages, max_records, use_ai, log_pat
       fonte_oficial = "embrapii",
       data_hora_coleta = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
       hash_deduplicacao = hash_dedup,
-      campos_inferidos_ia = NA_character_
+      campos_inferidos_ia = NA_character_,
+      prazo_status = normalize_prazo_status(info_prazo$prazo_status)[[1L]] %||% "nao_identificado",
+      prazo_origem = info_prazo$prazo_origem %||% NA_character_,
+      prazo_evidencia = info_prazo$prazo_evidencia %||% NA_character_,
+      prazo_regra = info_prazo$prazo_regra %||% NA_character_
     )
 
     if (i %% 10 == 0) {
@@ -4737,19 +5155,19 @@ collect_embrapii <- function(source_row, max_pages, max_records, use_ai, log_pat
         deadline_text <- trimws(rvest::html_text(cells[[2]], trim = TRUE))
 
         # Extract inscription period (data_abertura and data_limite)
-        if (grepl("inscri", activity, ignore.case = TRUE) ||
-            grepl("submiss", activity, ignore.case = TRUE) ||
-            grepl("proposta", activity, ignore.case = TRUE)) {
+        is_submission_row <- grepl("inscri", activity, ignore.case = TRUE) ||
+          grepl("submiss", activity, ignore.case = TRUE) ||
+          grepl("proposta", activity, ignore.case = TRUE)
+        is_deadline_row <- grepl("prazo|encerramento", activity, ignore.case = TRUE) &&
+          !grepl("resultado|divulga|avalia|banca|sele[cç][aã]o|comunica", activity, ignore.case = TRUE)
+        if (is_submission_row || is_deadline_row) {
           dates <- .extract_date_range(deadline_text)
-          if (!is.na(dates$start)) result$data_abertura <- dates$start
-          if (!is.na(dates$end)) result$data_limite <- dates$end
-        }
-
-        # Extract deadline (prazo limte, encerramento)
-        if (grepl("prazo|encerramento|final|resultado", activity, ignore.case = TRUE) && is.na(result$data_limite)) {
-          dates <- .extract_date_range(deadline_text)
-          if (!is.na(dates$end)) result$data_limite <- dates$end
-          if (!is.na(dates$start) && is.na(result$data_abertura)) result$data_abertura <- dates$start
+          if (!is.na(dates$start)) {
+            result$data_abertura <- if (is.na(result$data_abertura)) dates$start else min(result$data_abertura, dates$start)
+          }
+          if (!is.na(dates$end)) {
+            result$data_limite <- if (is.na(result$data_limite)) dates$end else max(result$data_limite, dates$end)
+          }
         }
       }
     }
@@ -4759,7 +5177,10 @@ collect_embrapii <- function(source_row, max_pages, max_records, use_ai, log_pat
   if (is.na(result$data_limite)) {
     full_text <- rvest::html_text(html, trim = TRUE)
     # Look for "inscrições" or "submissão" followed by date range
-    inscricao_match <- regmatches(full_text, regexpr("(?:inscri[çc][õo]es?|submiss[ãa]o|propostas?)\\s+(?:de\\s+)?(?:\\d{2}/\\d{2}/\\d{4}|\\d{2}\\s+de\\s+\\w+\\s+de\\s+\\d{4})\\s+(?:a[à]\\s+)?(?:\\d{2}/\\d{2}/\\d{4}|\\d{2}\\s+de\\s+\\w+\\s+de\\s+\\d{4})", full_text, ignore.case = TRUE, perl = TRUE))
+    inscricao_match <- regmatches(full_text, regexpr(
+      "(?:inscri[çc][õo]es?|submiss[ãa]o|propostas?)\\s*(?:de\\s+)?(?:\\d{2}/\\d{2}/\\d{4}|\\d{2}\\s+de\\s+\\w+\\s+(?:de\\s+)?\\d{4})\\s*(?:a[à]\\s+)?(?:\\d{2}/\\d{2}/\\d{4}|\\d{2}\\s+de\\s+\\w+\\s+(?:de\\s+)?\\d{4})",
+      full_text, ignore.case = TRUE, perl = TRUE
+    ))
     if (length(inscricao_match) > 0) {
       dates <- .extract_date_range(inscricao_match)
       if (!is.na(dates$start)) result$data_abertura <- dates$start
@@ -4800,15 +5221,66 @@ collect_embrapii <- function(source_row, max_pages, max_records, use_ai, log_pat
 
 
 .extract_date_range <- function(text) {
-  #' Extrai datas de um texto no formato "DD/MM a DD/MM/YYYY" ou "DD/MM/YYYY a DD/MM/YYYY"
+  #' Extrai datas de um texto nos formatos:
+  #' - "DD/MM/YYYY a DD/MM/YYYY", "DD/MM a DD/MM/YYYY", "DD/MM/YYYY"
+  #' - "DD de mês [de] YYYY", "DD de mês [de] YYYY a DD de mês [de] YYYY"
+  #' - "DD de mês a DD de mês YYYY" (ano apenas no fim)
   #' Retorna lista com start e end (character ISO ou NA)
 
   result <- list(start = NA_character_, end = NA_character_)
 
-  if (is.na(text) || !nzchar(text)) return(result)
+  if (is.null(text) || length(text) == 0L || is.na(text) || !nzchar(trimws(as.character(text)))) return(result)
+  txt <- normalize_ws(as.character(text))
+
+  months_pt <- "janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
+  month_num <- function(name) {
+    key <- normalize_text(name)
+    map <- c(
+      janeiro = "01", fevereiro = "02", marco = "03", abril = "04", maio = "05", junho = "06",
+      julho = "07", agosto = "08", setembro = "09", outubro = "10", novembro = "11", dezembro = "12"
+    )
+    if (!(key %in% names(map))) return(NA_character_)
+    unname(map[[key]])
+  }
+  to_iso <- function(day, month_name, year) {
+    mo <- month_num(month_name)
+    if (is.na(mo)) return(NA_character_)
+    d <- suppressWarnings(as.Date(sprintf("%04d-%s-%02d", as.integer(year), mo, as.integer(day))))
+    if (is.na(d)) NA_character_ else as.character(d)
+  }
+
+  # Range PT com anos nas duas pontas (com ou sem "de" antes do ano)
+  pat_full <- paste0(
+    "([0-9]{1,2})\\s+de\\s+(", months_pt, ")\\s+(?:de\\s+)?([0-9]{4})",
+    "\\s+a\\s+([0-9]{1,2})\\s+de\\s+(", months_pt, ")\\s+(?:de\\s+)?([0-9]{4})"
+  )
+  m <- regexec(pat_full, txt, ignore.case = TRUE, perl = TRUE)
+  parts <- regmatches(txt, m)[[1]]
+  if (length(parts) == 7L) {
+    result$start <- to_iso(parts[2], parts[3], parts[4])
+    result$end <- to_iso(parts[5], parts[6], parts[7])
+    return(result)
+  }
+
+  # Range PT com ano só na segunda data: "30 de março a 12 de abril 2027"
+  pat_noyear <- paste0(
+    "([0-9]{1,2})\\s+de\\s+(", months_pt, ")",
+    "\\s+a\\s+([0-9]{1,2})\\s+de\\s+(", months_pt, ")\\s+(?:de\\s+)?([0-9]{4})"
+  )
+  m <- regexec(pat_noyear, txt, ignore.case = TRUE, perl = TRUE)
+  parts <- regmatches(txt, m)[[1]]
+  if (length(parts) == 6L) {
+    year2 <- as.integer(parts[6])
+    mo1 <- month_num(parts[3]); mo2 <- month_num(parts[5])
+    year1 <- year2
+    if (!is.na(mo1) && !is.na(mo2) && as.integer(mo1) > as.integer(mo2)) year1 <- year2 - 1L
+    result$start <- to_iso(parts[2], parts[3], year1)
+    result$end <- to_iso(parts[4], parts[5], year2)
+    return(result)
+  }
 
   # Format 1: DD/MM/YYYY a DD/MM/YYYY (full dates on both sides)
-  m <- regmatches(text, regexpr("([0-9]{2}/[0-9]{2}/[0-9]{4})\\s*a\\s*([0-9]{2}/[0-9]{2}/[0-9]{4})", text, perl = TRUE))
+  m <- regmatches(txt, regexpr("([0-9]{2}/[0-9]{2}/[0-9]{4})\\s*a\\s*([0-9]{2}/[0-9]{2}/[0-9]{4})", txt, perl = TRUE))
   if (length(m) > 0) {
     parts <- strsplit(m, "\\s*a\\s*")[[1]]
     result$start <- .parse_br_date(parts[1])
@@ -4817,10 +5289,9 @@ collect_embrapii <- function(source_row, max_pages, max_records, use_ai, log_pat
   }
 
   # Format 2: DD/MM a DD/MM/YYYY (year only on second date)
-  m <- regmatches(text, regexpr("([0-9]{2}/[0-9]{2})\\s*a\\s*([0-9]{2}/[0-9]{2}/[0-9]{4})", text, perl = TRUE))
+  m <- regmatches(txt, regexpr("([0-9]{2}/[0-9]{2})\\s*a\\s*([0-9]{2}/[0-9]{2}/[0-9]{4})", txt, perl = TRUE))
   if (length(m) > 0) {
     parts <- strsplit(m, "\\s*a\\s*")[[1]]
-    # First date: DD/MM, need to extract year from second date
     year2 <- sub(".*/([0-9]{4})", "\\1", parts[2])
     result$start <- .parse_br_date(paste0(parts[1], "/", year2))
     result$end <- .parse_br_date(parts[2])
@@ -4828,22 +5299,30 @@ collect_embrapii <- function(source_row, max_pages, max_records, use_ai, log_pat
   }
 
   # Format 3: Single DD/MM/YYYY
-  m <- regmatches(text, regexpr("[0-9]{2}/[0-9]{2}/[0-9]{4}", text, perl = TRUE))
+  m <- regmatches(txt, regexpr("[0-9]{2}/[0-9]{2}/[0-9]{4}", txt, perl = TRUE))
   if (length(m) > 0) {
     result$end <- .parse_br_date(m)
     return(result)
   }
 
-  # Format 4: "DD de mês de YYYY"
-  months_pt <- c("janeiro", "fevereiro", "março", "abril", "maio", "junho",
-                 "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
-  month_pattern <- paste(months_pt, collapse = "|")
-  m <- regmatches(text, regexpr(paste0("[0-9]{1,2}\\s+de\\s+(", month_pattern, ")\\s+de\\s+[0-9]{4}"), text, ignore.case = TRUE, perl = TRUE))
-  if (length(m) > 0) {
-    result$end <- .parse_pt_date(m)
+  # Format 4: "DD de mês [de] YYYY"
+  pat_single <- paste0("([0-9]{1,2})\\s+de\\s+(", months_pt, ")\\s+(?:de\\s+)?([0-9]{4})")
+  m <- regexec(pat_single, txt, ignore.case = TRUE, perl = TRUE)
+  parts <- regmatches(txt, m)[[1]]
+  if (length(parts) == 4L) {
+    result$end <- to_iso(parts[2], parts[3], parts[4])
     return(result)
   }
 
+  # Fallback genérico (inclui formatos EN e ISO)
+  dates <- tryCatch(extract_dates_from_text(txt), error = function(e) as.Date(character()))
+  dates <- dates[!is.na(dates)]
+  if (length(dates) == 1L) {
+    result$end <- as.character(dates[[1L]])
+  } else if (length(dates) >= 2L) {
+    result$start <- as.character(min(dates, na.rm = TRUE))
+    result$end <- as.character(max(dates, na.rm = TRUE))
+  }
   result
 }
 
@@ -5819,6 +6298,7 @@ collect_quantum <- function(source_row, max_pages, max_records, use_ai, log_path
 
   records <- dplyr::bind_rows(record_list)
 
+  records <- apply_eu_deadline_fallback(records, source_label = "QUANTUM", log_path = log_path)
   .log("INFO", sprintf("QUANTUM: %d registros finais coletados", nrow(records)))
 
   result <- list(records = records, pages_visited = length(search_terms), last_url = api_url)
@@ -5910,7 +6390,7 @@ extract_humboldt_listing <- function(html, base_url, program_type) {
 
 extract_humboldt_detail <- function(detail_url, log_path = NULL) {
   if (is.na(detail_url) || !nzchar(detail_url)) {
-    return(list(title = NA_character_, description = NA_character_, status_text = ""))
+    return(list(title = NA_character_, description = NA_character_, status_text = "", deadline_info = .empty_deadline_info(), full_text = NA_character_))
   }
 
   pg <- tryCatch({
@@ -5928,7 +6408,7 @@ extract_humboldt_detail <- function(detail_url, log_path = NULL) {
   })
 
   if (!isTRUE(pg$ok) || is.null(pg$html)) {
-    return(list(title = NA_character_, description = NA_character_, status_text = ""))
+    return(list(title = NA_character_, description = NA_character_, status_text = "", deadline_info = .empty_deadline_info(), full_text = NA_character_))
   }
 
   h1_node <- rvest::html_node(pg$html, "h1.headline")
@@ -5959,7 +6439,21 @@ extract_humboldt_detail <- function(detail_url, log_path = NULL) {
     status_text <- ""
   }
 
-  list(title = title, description = description, status_text = status_text)
+  full_text_page <- tryCatch(extract_visible_text_from_html(pg$html), error = function(e) NA_character_)
+  deadline_info <- tryCatch(
+    extract_deadline_from_html(pg$html, source = "humboldt", url = detail_url),
+    error = function(e) .empty_deadline_info()
+  )
+  if (is.null(deadline_info) || (is.na(deadline_info$data_limite) && identical(deadline_info$prazo_status, "nao_identificado"))) {
+    deadline_info$prazo_status <- classify_prazo_absence(
+      text = full_text_page %||% pg$text, title = title %||% "", url = detail_url, source = "humboldt"
+    )
+  }
+
+  list(
+    title = title, description = description, status_text = status_text,
+    deadline_info = deadline_info, full_text = full_text_page
+  )
 }
 
 collect_humboldt <- function(source_row, max_pages, max_records, use_ai, log_path) {
@@ -6042,7 +6536,17 @@ collect_humboldt <- function(source_row, max_pages, max_records, use_ai, log_pat
     country <- normalize_humboldt_country(row$from_where_raw[[1]])
 
     titulo <- detail$title
-    detail_text <- paste(collapse_non_empty(titulo, detail$description, row$for_whom[[1]], row$from_where_raw[[1]]), collapse = "\n")
+    detail_text_base <- paste(collapse_non_empty(titulo, detail$description, row$for_whom[[1]], row$from_where_raw[[1]]), collapse = "\n")
+    dinfo <- detail$deadline_info %||% .empty_deadline_info()
+    if (!is.na(dinfo$prazo_evidencia) && nzchar(dinfo$prazo_evidencia) &&
+        !grepl(dinfo$prazo_evidencia, detail_text_base, fixed = TRUE)) {
+      detail_text_base <- paste(detail_text_base, dinfo$prazo_evidencia, sep = "\n")
+    }
+    detail_text <- detail_text_base
+    data_limite_h <- if (!is.na(dinfo$data_limite)) as.character(dinfo$data_limite) else NA_character_
+    prazo_status_h <- normalize_prazo_status(dinfo$prazo_status)[[1L]]
+    if (is.na(prazo_status_h)) prazo_status_h <- if (!is.na(data_limite_h)) "definido" else "nao_identificado"
+    prazo_origem_h <- if (!is.na(data_limite_h)) "html" else NA_character_
     hash_input <- paste0(titulo, "|", detail_url)
     hash_dedup <- digest::digest(hash_input, algo = "xxhash64")
 
@@ -6066,9 +6570,9 @@ collect_humboldt <- function(source_row, max_pages, max_records, use_ai, log_pat
       moeda = NA_character_,
       data_publicacao = NA_character_,
       data_abertura = NA_character_,
-      data_limite = NA_character_,
+      data_limite = data_limite_h,
       data_encerramento = NA_character_,
-      status_oportunidade = status,
+      status_oportunidade = classify_status(deadline = data_limite_h, text = titulo, prazo_status = prazo_status_h)[[1]],
       link_origem = paste0(base_url, listing_base),
       link_detalhe = as.character(detail_url),
       link_documento_pdf = NA_character_,
@@ -6080,7 +6584,11 @@ collect_humboldt <- function(source_row, max_pages, max_records, use_ai, log_pat
       fonte_oficial = "humboldt",
       data_hora_coleta = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
       hash_deduplicacao = hash_dedup,
-      campos_inferidos_ia = ""
+      campos_inferidos_ia = "",
+      prazo_status = prazo_status_h,
+      prazo_origem = prazo_origem_h,
+      prazo_evidencia = dinfo$prazo_evidencia %||% NA_character_,
+      prazo_regra = dinfo$prazo_regra %||% NA_character_
     )
 
     records[[i]] <- rec
@@ -6573,7 +7081,13 @@ collect_grants_gov <- function(source_row, max_pages, max_records, use_ai, log_p
           resp <- tryCatch(httr2::req_perform(req_p), error = function(e) NULL)
         }
       }
-      if (is.null(resp) || httr2::resp_status(resp) >= 400) next
+      if (is.null(resp) || httr2::resp_status(resp) >= 400) {
+        .log("WARN", sprintf(
+          "API Grants.gov falhou [%s]: %s", api_url,
+          if (is.null(resp)) "sem resposta" else paste0("HTTP ", httr2::resp_status(resp))
+        ))
+        next
+      }
 
       data <- tryCatch(httr2::resp_body_json(resp, simplifyVector = FALSE), error = function(e) NULL)
       if (is.null(data)) {
@@ -6625,12 +7139,26 @@ collect_grants_gov <- function(source_row, max_pages, max_records, use_ai, log_p
         }, error = function(e) "19.040")
 
         # Parse USD date MM/DD/YYYY
-        data_limite <- tryCatch(as.character(parse_date_safe(close_date)), error = function(e) NA_character_)
-        data_pub <- tryCatch(as.character(parse_date_safe(post_date)), error = function(e) NA_character_)
+        dl_parsed <- tryCatch(parse_date_safe(close_date), error = function(e) as.Date(NA))
+        data_limite <- if (length(dl_parsed) > 0L && !is.na(dl_parsed[[1L]])) as.character(dl_parsed[[1L]]) else NA_character_
+        pub_parsed <- tryCatch(parse_date_safe(post_date), error = function(e) as.Date(NA))
+        data_pub <- if (length(pub_parsed) > 0L && !is.na(pub_parsed[[1L]])) as.character(pub_parsed[[1L]]) else NA_character_
         # If close_date is still NA, try extract from text
         if (is.na(data_limite) || !nzchar(data_limite)) {
-          dates_txt <- extract_dates_from_text(paste(titulo, desc, close_date))
-          if (length(dates_txt) > 0) data_limite <- as.character(max(dates_txt, na.rm = TRUE))
+          info_api <- extract_deadline_from_text(paste(titulo, desc, close_date), source = "grants_gov")
+          if (!is.na(info_api$data_limite)) data_limite <- info_api$data_limite
+        }
+        status_raw <- tolower(paste(
+          as.character(opp$opportunity_status %||% ""),
+          as.character(opp$status %||% ""),
+          as.character(opp$opportunity_status_label %||% "")
+        ))
+        prazo_status_api <- if (grepl("forecast", status_raw)) {
+          "previsao"
+        } else if (!is.na(data_limite) && nzchar(data_limite)) {
+          "definido"
+        } else {
+          classify_prazo_absence(text = paste(titulo, desc), title = titulo, url = detail_url, source = "grants_gov")
         }
 
         hash_input <- paste0("Grants.gov", "||", opp_num, "||", titulo)
@@ -6658,7 +7186,7 @@ collect_grants_gov <- function(source_row, max_pages, max_records, use_ai, log_p
           data_abertura = NA_character_,
           data_limite = data_limite,
           data_encerramento = NA_character_,
-          status_oportunidade = classify_status(deadline = data_limite, text = titulo)[[1]],
+          status_oportunidade = classify_status(deadline = data_limite, text = titulo, prazo_status = prazo_status_api)[[1]],
           link_origem = base_search_url,
           link_detalhe = detail_url,
           link_documento_pdf = NA_character_,
@@ -6670,7 +7198,11 @@ collect_grants_gov <- function(source_row, max_pages, max_records, use_ai, log_p
           fonte_oficial = "grants_gov",
           data_hora_coleta = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
           hash_deduplicacao = hash_dedup,
-          campos_inferidos_ia = NA_character_
+          campos_inferidos_ia = NA_character_,
+          prazo_status = prazo_status_api,
+          prazo_origem = if (!is.na(data_limite) && nzchar(data_limite)) "api" else NA_character_,
+          prazo_evidencia = NA_character_,
+          prazo_regra = NA_character_
         )
         api_records[[length(api_records) + 1]] <- rec
       }
@@ -6771,18 +7303,30 @@ collect_grants_gov <- function(source_row, max_pages, max_records, use_ai, log_p
     for (i in seq_len(nrow(candidates))) {
       one <- candidates[i, ]
       # Try to fetch detail for deadline
-      bundle <- list(detail_title = one$title[[1]], detail_summary = one$summary[[1]], full_text = one$source_text[[1]], pdf_url = NA_character_)
+      bundle <- list(detail_title = one$title[[1]], detail_summary = one$summary[[1]], full_text = one$source_text[[1]], pdf_url = NA_character_, page_text = NA_character_, deadline_info = NULL)
       if (!is.na(one$detail_url[[1]]) && nzchar(one$detail_url[[1]])) {
         bundle <- tryCatch(extract_detail_bundle(detail_url = one$detail_url[[1]], page_url = search_url, log_path = log_path), error = function(e) bundle)
       }
       rec_title <- pick_first_nonempty(bundle$detail_title, one$title[[1]])
-      raw_for_dates <- paste(bundle$detail_summary %||% "", bundle$full_text %||% "", one$source_text[[1]] %||% "", collapse = " ")
-      dates <- extract_dates_from_text(raw_for_dates)
-      deadline <- if (length(dates) > 0 && any(!is.na(dates))) as.character(max(dates, na.rm = TRUE)) else NA_character_
-      # Prefer explicit close date in text
-      if (grepl("close|deadline|closing date", raw_for_dates, ignore.case = TRUE) && !is.na(deadline)) {
-        # keep
+      info_dl <- bundle$deadline_info
+      if (is.null(info_dl) || !is.list(info_dl) ||
+          (is.na(info_dl$data_limite) && identical(info_dl$prazo_status, "nao_identificado"))) {
+        raw_for_dates <- paste(
+          bundle$page_text %||% "", bundle$detail_summary %||% "", bundle$full_text %||% "",
+          one$source_text[[1]] %||% "", collapse = "\n"
+        )
+        info_dl <- extract_deadline_from_text(raw_for_dates, source = "grants_gov")
+        if (is.na(info_dl$data_limite) && identical(info_dl$prazo_status, "nao_identificado")) {
+          info_dl$prazo_status <- classify_prazo_absence(
+            text = raw_for_dates, title = rec_title, url = one$detail_url[[1]] %||% search_url, source = "grants_gov"
+          )
+        }
       }
+      deadline <- if (!is.na(info_dl$data_limite)) as.character(info_dl$data_limite) else NA_character_
+      prazo_status_g <- normalize_prazo_status(info_dl$prazo_status)[[1L]]
+      if (is.na(prazo_status_g)) prazo_status_g <- if (!is.na(deadline)) "definido" else "nao_identificado"
+      prazo_evidencia_g <- info_dl$prazo_evidencia %||% NA_character_
+      prazo_regra_g <- info_dl$prazo_regra %||% NA_character_
 
       hash_dedup <- digest::digest(paste0(rec_title, one$detail_url[[1]] %||% search_url), algo = "xxhash64")
       rec <- tibble::tibble(
@@ -6807,19 +7351,23 @@ collect_grants_gov <- function(source_row, max_pages, max_records, use_ai, log_p
         data_abertura = NA_character_,
         data_limite = deadline,
         data_encerramento = NA_character_,
-        status_oportunidade = classify_status(deadline = deadline, text = rec_title)[[1]],
+        status_oportunidade = classify_status(deadline = deadline, text = rec_title, prazo_status = prazo_status_g)[[1]],
         link_origem = search_url,
         link_detalhe = one$detail_url[[1]] %||% search_url,
         link_documento_pdf = bundle$pdf_url,
         idioma = "en",
         localidade = NA_character_,
         observacoes = "CFDA 19.040 Public Diplomacy Programs. NOFO/AP via simpler.grants.gov (HTML fallback).",
-        texto_bruto = paste(collapse_non_empty(rec_title, bundle$full_text, one$source_text[[1]]), collapse = "\n\n"),
+        texto_bruto = paste(collapse_non_empty(rec_title, bundle$full_text, one$source_text[[1]], prazo_evidencia_g), collapse = "\n\n"),
         pagina_coletada = 1L,
         fonte_oficial = "grants_gov",
         data_hora_coleta = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
         hash_deduplicacao = hash_dedup,
-        campos_inferidos_ia = NA_character_
+        campos_inferidos_ia = NA_character_,
+        prazo_status = prazo_status_g,
+        prazo_origem = if (!is.na(deadline)) "html" else NA_character_,
+        prazo_evidencia = prazo_evidencia_g,
+        prazo_regra = prazo_regra_g
       )
       all_records <- dplyr::bind_rows(all_records, rec)
       if (nrow(all_records) >= max_records) break
@@ -7375,11 +7923,20 @@ collect_nsf_cise <- function(source_row, max_pages, max_records, use_ai, log_pat
 
   records <- purrr::map_dfr(seq_len(nrow(candidates)), function(i) {
     one <- candidates[i, ]
-    bundle <- tryCatch(extract_detail_bundle(detail_url = one$detail_url[[1]], page_url = base_url, log_path = log_path), error = function(e) list(detail_title = one$title[[1]], detail_summary = NA_character_, full_text = NA_character_, pdf_url = NA_character_))
+    bundle <- tryCatch(extract_detail_bundle(detail_url = one$detail_url[[1]], page_url = base_url, log_path = log_path), error = function(e) list(detail_title = one$title[[1]], detail_summary = NA_character_, full_text = NA_character_, pdf_url = NA_character_, page_text = NA_character_, deadline_info = NULL))
     ttl <- pick_first_nonempty(bundle$detail_title, one$title[[1]])
-    raw <- paste(ttl, bundle$full_text %||% "", collapse = " ")
-    dates <- extract_dates_from_text(raw)
-    dl <- if (length(dates) > 0) as.character(max(dates, na.rm = TRUE)) else NA_character_
+    raw <- paste(ttl, bundle$page_text %||% "", bundle$full_text %||% "", collapse = "\n")
+    info_cise <- bundle$deadline_info
+    if (is.null(info_cise) || !is.list(info_cise) ||
+        (is.na(info_cise$data_limite) && identical(info_cise$prazo_status, "nao_identificado"))) {
+      info_cise <- extract_deadline_from_text(raw, source = "nsf_cise")
+    }
+    dl <- if (!is.na(info_cise$data_limite)) as.character(info_cise$data_limite) else NA_character_
+    ps_cise <- normalize_prazo_status(info_cise$prazo_status)[[1L]]
+    if (is.na(ps_cise)) ps_cise <- "nao_identificado"
+    if (is.na(dl) && identical(ps_cise, "nao_identificado")) {
+      ps_cise <- classify_prazo_absence(text = raw, title = ttl, url = one$detail_url[[1]], source = "nsf_cise")
+    }
     hash <- digest::digest(paste0(ttl, one$detail_url[[1]]), algo = "xxhash64")
     tibble::tibble(
       id_registro = sprintf("nsf_cise_%s", substr(hash, 1, 16)),
@@ -7403,19 +7960,23 @@ collect_nsf_cise <- function(source_row, max_pages, max_records, use_ai, log_pat
       data_abertura = NA_character_,
       data_limite = dl,
       data_encerramento = NA_character_,
-      status_oportunidade = classify_status(deadline = dl, text = ttl)[[1]],
+      status_oportunidade = classify_status(deadline = dl, text = ttl, prazo_status = ps_cise)[[1]],
       link_origem = base_url,
       link_detalhe = one$detail_url[[1]],
       link_documento_pdf = bundle$pdf_url,
       idioma = "en",
       localidade = NA_character_,
       observacoes = "NSF CISE funding via directorate page. Para identificar PIs/universidades para projetos conjuntos.",
-      texto_bruto = paste(collapse_non_empty(ttl, bundle$full_text), collapse = "\n\n"),
+      texto_bruto = paste(collapse_non_empty(ttl, bundle$full_text, info_cise$prazo_evidencia), collapse = "\n\n"),
       pagina_coletada = 1L,
       fonte_oficial = "nsf_cise",
       data_hora_coleta = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
       hash_deduplicacao = hash,
-      campos_inferidos_ia = NA_character_
+      campos_inferidos_ia = NA_character_,
+      prazo_status = ps_cise,
+      prazo_origem = if (!is.na(dl)) "html" else NA_character_,
+      prazo_evidencia = info_cise$prazo_evidencia %||% NA_character_,
+      prazo_regra = info_cise$prazo_regra %||% NA_character_
     )
   })
   df <- finalize_records(records, fonte_oficial = "nsf_cise")
@@ -7849,9 +8410,18 @@ collect_darpa_quantum_benchmarking <- function(source_row, max_pages, max_record
       if (!is.na(b$detail_title) && nzchar(b$detail_title)) bundle <- b
     }
     ttl <- pick_first_nonempty(bundle$detail_title, one$title[[1]])
-    raw2 <- paste(ttl, bundle$full_text %||% "", collapse = " ")
-    dates2 <- extract_dates_from_text(raw2)
-    dl2 <- if (length(dates2) > 0) as.character(max(dates2, na.rm = TRUE)) else NA_character_
+    raw2 <- paste(ttl, bundle$page_text %||% "", bundle$full_text %||% "", collapse = "\n")
+    info_darpa <- bundle$deadline_info
+    if (is.null(info_darpa) || !is.list(info_darpa) ||
+        (is.na(info_darpa$data_limite) && identical(info_darpa$prazo_status, "nao_identificado"))) {
+      info_darpa <- extract_deadline_from_text(raw2, source = "darpa_quantum_benchmarking")
+    }
+    dl2 <- if (!is.na(info_darpa$data_limite)) as.character(info_darpa$data_limite) else NA_character_
+    ps_darpa <- normalize_prazo_status(info_darpa$prazo_status)[[1L]]
+    if (is.na(ps_darpa)) ps_darpa <- "nao_identificado"
+    if (is.na(dl2) && identical(ps_darpa, "nao_identificado")) {
+      ps_darpa <- classify_prazo_absence(text = raw2, title = ttl, url = one$detail_url[[1]], source = "darpa_quantum_benchmarking")
+    }
     hash2 <- digest::digest(paste0(ttl, one$detail_url[[1]]), algo = "xxhash64")
     tibble::tibble(
       id_registro = sprintf("darpa_qbi_%s", substr(hash2, 1, 16)),
@@ -7875,19 +8445,23 @@ collect_darpa_quantum_benchmarking <- function(source_row, max_pages, max_record
       data_abertura = NA_character_,
       data_limite = dl2,
       data_encerramento = NA_character_,
-      status_oportunidade = classify_status(deadline = dl2, text = ttl)[[1]],
+      status_oportunidade = classify_status(deadline = dl2, text = ttl, prazo_status = ps_darpa)[[1]],
       link_origem = base_url,
       link_detalhe = one$detail_url[[1]],
       link_documento_pdf = bundle$pdf_url,
       idioma = "en",
       localidade = NA_character_,
       observacoes = "DARPA QBI program page.",
-      texto_bruto = paste(collapse_non_empty(ttl, bundle$full_text), collapse = "\n\n"),
+      texto_bruto = paste(collapse_non_empty(ttl, bundle$full_text, info_darpa$prazo_evidencia), collapse = "\n\n"),
       pagina_coletada = 1L,
       fonte_oficial = "darpa_quantum_benchmarking",
       data_hora_coleta = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
       hash_deduplicacao = hash2,
-      campos_inferidos_ia = NA_character_
+      campos_inferidos_ia = NA_character_,
+      prazo_status = ps_darpa,
+      prazo_origem = if (!is.na(dl2)) "html" else NA_character_,
+      prazo_evidencia = info_darpa$prazo_evidencia %||% NA_character_,
+      prazo_regra = info_darpa$prazo_regra %||% NA_character_
     )
   })
   df <- finalize_records(records, fonte_oficial = "darpa_quantum_benchmarking")

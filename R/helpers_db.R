@@ -208,7 +208,11 @@ postgres_schema_statements <- function() {
       enrichment_status TEXT DEFAULT 'pendente',
       enrichment_model TEXT,
       enrichment_at TEXT,
-      enrichment_error TEXT
+      enrichment_error TEXT,
+      prazo_status TEXT,
+      prazo_origem TEXT,
+      prazo_evidencia TEXT,
+      prazo_regra TEXT
     ))",
 
     r"(CREATE TABLE IF NOT EXISTS migration_flags (
@@ -381,7 +385,11 @@ create_sqlite_tables <- function(conn) {
       enrichment_status TEXT DEFAULT 'pendente',
       enrichment_model TEXT,
       enrichment_at TEXT,
-      enrichment_error TEXT
+      enrichment_error TEXT,
+      prazo_status TEXT,
+      prazo_origem TEXT,
+      prazo_evidencia TEXT,
+      prazo_regra TEXT
     )")
 
   db_execute(conn, "
@@ -642,6 +650,144 @@ seed_demo_opportunities <- function(conn) {
   enrichment_at = "TEXT",
   enrichment_error = "TEXT"
 )
+
+.deadline_columns <- list(
+  prazo_status = "TEXT",
+  prazo_origem = "TEXT",
+  prazo_evidencia = "TEXT",
+  prazo_regra = "TEXT"
+)
+
+migrate_deadline_columns <- function(conn) {
+  cols <- tryCatch(DBI::dbListFields(conn, "oportunidades"), error = function(e) character())
+  for (nm in names(.deadline_columns)) {
+    if (!nm %in% cols) {
+      db_execute(conn, sprintf("ALTER TABLE oportunidades ADD COLUMN %s %s", nm, .deadline_columns[[nm]]))
+      message(sprintf("[Migration] Coluna '%s' adicionada a oportunidades.", nm))
+    }
+  }
+  invisible(TRUE)
+}
+
+# Backfill idempotente da semântica de prazos (Camada 4).
+# - datas existentes ganham origem/evidência; datas de IA sem evidência viram "revisar";
+# - ausências são reclassificadas (fluxo contínuo, previsão, não aplicável, não informado);
+# - datas recuperáveis no texto armazenado são preenchidas com evidência.
+backfill_deadline_semantics <- function(conn, log_path = NULL, today = NULL) {
+  migrate_deadline_columns(conn)
+  rows <- tryCatch(
+    db_get_query(
+      conn,
+      "SELECT id_registro, titulo, fonte_oficial, link_detalhe, link_origem,
+              texto_bruto, descricao_resumida, data_limite, data_publicacao,
+              campos_inferidos_ia, prazo_status, prazo_origem, prazo_evidencia, prazo_regra
+         FROM oportunidades"
+    ),
+    error = function(e) NULL
+  )
+  if (is.null(rows) || nrow(rows) == 0L) {
+    return(list(updated = 0L, total = 0L, summary = summarize_deadline_status(tibble::tibble())))
+  }
+
+  today_ref <- if (!is.null(today)) as.Date(today) else status_today()
+  chr_or_na <- function(x) {
+    if (is.null(x) || length(x) == 0L || is.na(x[[1L]]) || !nzchar(trimws(as.character(x[[1L]])))) return(NA_character_)
+    as.character(x[[1L]])
+  }
+
+  updated <- 0L
+  for (i in seq_len(nrow(rows))) {
+    id <- rows$id_registro[[i]]
+    titulo <- chr_or_na(rows$titulo[[i]]) %||% ""
+    fonte <- chr_or_na(rows$fonte_oficial[[i]]) %||% ""
+    url <- chr_or_na(rows$link_detalhe[[i]]) %||% chr_or_na(rows$link_origem[[i]]) %||% ""
+    texto <- chr_or_na(rows$texto_bruto[[i]]) %||% ""
+    desc <- chr_or_na(rows$descricao_resumida[[i]]) %||% ""
+    cur_status <- chr_or_na(rows$prazo_status[[i]])
+    cur_origem <- chr_or_na(rows$prazo_origem[[i]])
+    cur_evid <- chr_or_na(rows$prazo_evidencia[[i]])
+    cur_regra <- chr_or_na(rows$prazo_regra[[i]])
+    dl_raw <- chr_or_na(rows$data_limite[[i]])
+    dl_parsed <- parse_date_safe(dl_raw)
+    has_dl <- !is.na(dl_parsed[[1L]])
+    from_ai <- grepl("data_limite", chr_or_na(rows$campos_inferidos_ia[[i]]) %||% "", fixed = TRUE)
+
+    new_dl <- dl_raw
+    new_status <- cur_status
+    new_origem <- cur_origem
+    new_evid <- cur_evid
+    new_regra <- cur_regra
+
+    if (has_dl) {
+      dl_chr <- as.character(dl_parsed[[1L]])
+      new_dl <- dl_chr
+      if (is.na(new_origem) || !nzchar(new_origem)) new_origem <- if (from_ai) "ia" else "coletor"
+      evid_ok <- deadline_has_text_evidence(texto, dl_chr)
+      if (is.na(new_evid) || !nzchar(new_evid)) {
+        if (evid_ok) new_evid <- find_deadline_evidence(texto, dl_chr)
+      }
+      if (from_ai && !evid_ok) {
+        new_status <- "revisar"
+      } else {
+        new_status <- "definido"
+      }
+    } else {
+      texto_busca <- collapse_non_empty(titulo, desc, texto, sep = "\n")
+      info <- tryCatch(
+        extract_deadline_from_text(texto_busca, today = today_ref, source = fonte),
+        error = function(e) .empty_deadline_info()
+      )
+      if (!is.na(info$data_limite)) {
+        new_dl <- as.character(info$data_limite)
+        new_status <- normalize_prazo_status(info$prazo_status)[[1L]]
+        if (is.na(new_status) || !nzchar(new_status)) new_status <- "definido"
+        new_origem <- if (is.na(new_origem) || !nzchar(new_origem)) "coletor" else new_origem
+        new_evid <- if (is.na(new_evid) || !nzchar(new_evid)) info$prazo_evidencia else new_evid
+        new_regra <- if (is.na(new_regra) || !nzchar(new_regra)) info$prazo_regra else new_regra
+      } else {
+        info_status <- normalize_prazo_status(info$prazo_status)[[1L]]
+        if (!is.na(info_status) && nzchar(info_status) && !identical(info_status, "nao_identificado")) {
+          new_status <- info_status
+          if (is.na(new_evid) || !nzchar(new_evid)) new_evid <- info$prazo_evidencia
+          if (is.na(new_regra) || !nzchar(new_regra)) new_regra <- info$prazo_regra
+        } else {
+          new_status <- classify_prazo_absence(
+            text = texto_busca, title = titulo, url = url, source = fonte, today = today_ref
+          )
+          if (is.na(new_evid) || !nzchar(new_evid)) new_evid <- info$prazo_evidencia
+        }
+        if (is.na(new_status) || !nzchar(new_status)) new_status <- "nao_identificado"
+      }
+    }
+
+    changed <- !identical(chr_or_na(new_dl), chr_or_na(rows$data_limite[[i]])) ||
+      !identical(chr_or_na(new_status), cur_status) ||
+      !identical(chr_or_na(new_origem), cur_origem) ||
+      !identical(chr_or_na(new_evid), cur_evid) ||
+      !identical(chr_or_na(new_regra), cur_regra)
+    if (!changed) next
+
+    tryCatch({
+      db_execute(
+        conn,
+        "UPDATE oportunidades
+            SET data_limite = ?, prazo_status = ?, prazo_origem = ?, prazo_evidencia = ?, prazo_regra = ?
+          WHERE id_registro = ?",
+        params = list(new_dl, new_status, new_origem, new_evid, new_regra, id)
+      )
+      updated <- updated + 1L
+    }, error = function(e) NULL)
+  }
+
+  if (!is.null(log_path) && updated > 0L) {
+    log_write(log_path, "INFO", sprintf("Backfill de prazos: %d registro(s) atualizado(s).", updated))
+  }
+  final <- tryCatch(
+    db_get_query(conn, "SELECT data_limite, prazo_status FROM oportunidades"),
+    error = function(e) tibble::tibble(data_limite = character(), prazo_status = character())
+  )
+  list(updated = updated, total = nrow(rows), summary = summarize_deadline_status(final))
+}
 
 migration_marker <- function(conn, flag) {
   tryCatch(
@@ -1044,6 +1190,7 @@ init_database <- function(db_path) {
   on.exit(DBI::dbDisconnect(conn), add = TRUE)
   create_tables(conn)
   try(migrate_tipo_oportunidade(conn), silent = TRUE)
+  try(migrate_deadline_columns(conn), silent = TRUE)
   seed_sources(conn)
   try(db_execute(conn, "DELETE FROM fontes_financiamento WHERE id_fonte NOT IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", params = list("cnpq", "capes", "finep", "fapesb", "horizon_europe", "erc", "sigitec", "undp", "embrapii", "daad", "quantum", "humboldt", "grants_gov", "doe_ascr", "nsf_international", "nsf_qise", "nsf_cise", "doe_quantum_genesis", "doe_genesis", "nsf_nqni", "darpa_quantum_benchmarking")), silent = TRUE)
   try(db_execute(conn, "UPDATE oportunidades SET pais_origem = 'União Europeia' WHERE pais_origem = 'Uniao Europeia'"), silent = TRUE)
@@ -1057,6 +1204,7 @@ init_database <- function(db_path) {
   try(cleanup_database_opportunities(conn), silent = TRUE)
   try(migrate_existing_keywords(conn), silent = TRUE)
   try(migrate_enrichment_columns(conn), silent = TRUE)
+  try(migrate_deadline_columns(conn), silent = TRUE)
   try(migrate_dedup_hashes(conn), silent = TRUE)
   invisible(TRUE)
 }
@@ -1069,6 +1217,9 @@ read_app_data <- function(conn) {
   if (!"tipo_oportunidade_original" %in% names(opps)) opps$tipo_oportunidade_original <- opps$tipo_oportunidade
   if (!"tipo_oportunidade_categoria" %in% names(opps)) opps$tipo_oportunidade_categoria <- NA_character_
   if (!"tipo_oportunidade_categoria_origem" %in% names(opps)) opps$tipo_oportunidade_categoria_origem <- NA_character_
+  for (col_prazo in c("prazo_status", "prazo_origem", "prazo_evidencia", "prazo_regra")) {
+    if (!col_prazo %in% names(opps)) opps[[col_prazo]] <- NA_character_
+  }
 
   opps <- opps |>
     dplyr::mutate(
