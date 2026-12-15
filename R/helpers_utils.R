@@ -78,6 +78,72 @@ normalize_ws <- function(x) {
 }
 
 
+normalize_lines_ws <- function(x) {
+  if (is.function(x)) {
+    return("")
+  }
+  x <- sanitize_utf8_text(x %||% "")
+  x <- stringi::stri_replace_all_fixed(x, c("\u00a0", "\u2007", "\u202f"), " ", vectorize_all = FALSE)
+  x <- gsub("\r\n?", "\n", x, perl = TRUE)
+  x <- gsub("[ \t\f\v]+", " ", x, perl = TRUE)
+  x <- gsub(" *\n *", "\n", x, perl = TRUE)
+  x <- gsub("\n{3,}", "\n\n", x, perl = TRUE)
+  trimws(x)
+}
+
+sanitize_utf8_text <- function(x) {
+  if (is.null(x) || length(x) == 0L) return(character())
+  x <- as.character(x)
+  out <- vapply(x, function(s) {
+    if (is.na(s)) return(NA_character_)
+    s1 <- suppressWarnings(iconv(s, from = "UTF-8", to = "UTF-8", sub = ""))
+    if (!is.na(s1) && validUTF8(s1)) return(s1)
+    s2 <- suppressWarnings(iconv(s, from = "latin1", to = "UTF-8", sub = ""))
+    if (!is.na(s2) && validUTF8(s2)) return(s2)
+    suppressWarnings(iconv(s, to = "ASCII//TRANSLIT", sub = ""))
+  }, character(1), USE.NAMES = FALSE)
+  out
+}
+
+sanitize_utf8_df <- function(df) {
+  if (is.null(df) || !is.data.frame(df) || nrow(df) == 0L) return(df)
+  for (nm in names(df)) {
+    if (is.character(df[[nm]])) {
+      df[[nm]] <- sanitize_utf8_text(df[[nm]])
+    }
+  }
+  df
+}
+
+detect_rolling_submission <- function(text) {
+  txt <- normalize_text(paste(text %||% "", collapse = " "))
+  if (!nzchar(txt)) return(FALSE)
+  grepl(paste0(
+    "\\b(",
+    "fluxos? continuos?|submissao continua|inscricoes continuas|chamada continua|recebimento continuo|",
+    "continuo ao longo|(?:chamada|submissao|edital|inscricoes?)\\s+permanentes?|",
+    "abert[oa]\\s+permanentemente|em carater permanente|",
+    "(?:submetid[oa]s?|enviad[oa]s?|inscricoes?|propostas?|projetos?|apresentad[oa]s?|recebid[oa]s?|encaminhad[oa]s?|submissao|envio)\\s+(?:[a-z]+\\s+){0,4}(?:a qualquer tempo|a qualquer momento|em qualquer epoca)|",
+    "(?:a qualquer tempo|a qualquer momento|em qualquer epoca)\\s+(?:[a-z]+\\s+){0,4}(?:propostas?|submissao|submetid|inscric|envio|apresent)|",
+    "sem prazo limite|continuous submission|open continuously|continuously open|always open(?: invitation)?|always-open|permanently open|",
+    "accepted anytime|accepted at any time|submit(?:ted)?(?: online)? at any time|",
+    "submit(?:ted)? anytime|welcome at any time|welcome anytime|at any time throughout the year|anytime during the year|",
+    "may be considered in the next fiscal year|",
+    "rolling,? non-competitive basis|rolling basis|rolling deadline|no closing date|",
+    "no deadline(?:s)?|applications? (?:are|is) accepted year-round",
+    ")\\b"
+  ), txt, perl = TRUE)
+}
+
+pick_next_or_latest_deadline <- function(dates, today = status_today()) {
+  dates <- as.Date(dates)
+  dates <- dates[!is.na(dates)]
+  if (length(dates) == 0L) return(as.Date(NA))
+  fut <- sort(dates[dates >= today])
+  if (length(fut) > 0L) return(fut[[1L]])
+  max(dates)
+}
+
 null_if_empty <- function(v) {
   if (is.function(v)) {
     return(NA_character_)
@@ -135,6 +201,10 @@ parse_date_safe <- function(x) {
   if (any(idx)) out[idx] <- as.Date(suppressWarnings(lubridate::ymd_hms(x[idx], quiet = TRUE)))
   idx <- is.na(out)
   if (any(idx)) out[idx] <- as.Date(suppressWarnings(lubridate::dmy_hms(x[idx], quiet = TRUE)))
+  idx <- is.na(out)
+  if (any(idx)) out[idx] <- as.Date(suppressWarnings(lubridate::ymd_hm(x[idx], quiet = TRUE)))
+  idx <- is.na(out)
+  if (any(idx)) out[idx] <- as.Date(suppressWarnings(lubridate::dmy_hm(x[idx], quiet = TRUE)))
   out <- as.Date(out)
   # Ambiguidade de formato (BUG-13): mais de um formato (DD/MM vs MM/DD vs YYYY/MM/DD)
   # produz uma data válida e distinta -> marcamos confiança baixa e auditamos.
@@ -195,20 +265,22 @@ classify_status <- function(deadline = NA, start = NA, end = NA, text = NULL, to
   dl <- as.character(parse_date_safe(deadline))
   en <- as.character(parse_date_safe(end))
   ref <- ifelse(is.na(dl), en, dl)
-  # Se prazo não foi fornecido mas text existe, tentar extrair prazo estrito
+  is_fc <- if (!is.null(text)) {
+    vapply(as.character(text), detect_rolling_submission, logical(1), USE.NAMES = FALSE)
+  } else {
+    rep(FALSE, length(ref))
+  }
+  if (length(is_fc) == 1L && length(ref) > 1L) is_fc <- rep(is_fc, length(ref))
+  # Se prazo não foi fornecido e não é fluxo contínuo, tentar extrair prazo estrito
   if (any(is.na(ref)) && !is.null(text)) {
     txt_all <- as.character(text)
     for (ti in seq_along(ref)) {
-      if (is.na(ref[ti]) && length(txt_all) >= ti && nzchar(trimws(txt_all[ti]))) {
+      fc_ti <- if (length(is_fc) >= ti) isTRUE(is_fc[[ti]]) else FALSE
+      if (is.na(ref[ti]) && !fc_ti && length(txt_all) >= ti && nzchar(trimws(txt_all[ti]))) {
         ext_d <- tryCatch(extract_submission_deadline_strict(txt_all[ti]), error = function(e) as.Date(NA))
         if (!is.na(ext_d)) ref[ti] <- as.character(ext_d)
       }
     }
-  }
-  is_fc <- if (!is.null(text)) {
-    grepl("\\b(fluxo cont[ií]nuo|submiss[aã]o cont[ií]nua|inscri[cç][oõ]es cont[ií]nuas|continuous submission|open continuously|accepted at any time|submit(ted)? at any time|rolling basis|sem prazo limite|permanente|ao longo do ano)\\b", as.character(text), ignore.case = TRUE)
-  } else {
-    FALSE
   }
   derive_status(data_limite = ref, data_abertura = as.character(parse_date_safe(start)),
                 today = today, status_oficial = status_oficial, fluxo_continuo = is_fc)
@@ -321,15 +393,18 @@ parse_money_text <- function(text) {
 }
 
 extract_dates_from_text <- function(text) {
-  txt <- text %||% ""
+  txt <- sanitize_utf8_text(text %||% "")
+  txt <- gsub("\u00a0", " ", txt, fixed = TRUE)
   pats <- c(
     "\\b\\d{1,2}/\\d{1,2}/\\d{4}\\b",
     "\\b\\d{1,2}/\\d{1,2}/\\d{2}\\b",
     "\\b\\d{4}-\\d{2}-\\d{2}\\b",
+    "\\b\\d{1,2}-\\d{1,2}-\\d{4}\\b",
     "\\b\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\b",
-    "\\b\\d{1,2}º?\\s+de\\s+[A-Za-zçãéíóúâêô]+(?:\\s+de)?\\s+\\d{4}\\b",
-    "\\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+\\d{1,2},\\s*\\d{4}\\b",
-    "\\b[A-Za-zçãéíóúâêô]+\\s*/\\s*\\d{4}\\b"
+    "\\b\\d{1,2}º?\\s+de\\s+[A-Za-zçãáàâéêíóôõú]+(?:\\s+de)?\\s+\\d{4}\\b",
+    "\\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,|\\s)\\s*\\d{4}\\b",
+    "\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?),?\\s+\\d{4}\\b",
+    "\\b(?:janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\s*/\\s*\\d{4}\\b"
   )
   hits <- unique(unlist(lapply(pats, function(p) stringr::str_extract_all(txt, stringr::regex(p, ignore_case = TRUE))[[1]]), use.names = FALSE))
   hits <- hits[nzchar(hits)]
@@ -341,35 +416,48 @@ extract_dates_from_text <- function(text) {
     julho = "07", agosto = "08", setembro = "09", outubro = "10", novembro = "11", dezembro = "12",
     jan = "01", fev = "02", mar = "03", abr = "04", mai = "05", jun = "06",
     jul = "07", ago = "08", set = "09", out = "10", nov = "11", dez = "12",
-    sept = "09", oct = "10", dec = "12",
+    feb = "02", apr = "04", aug = "08", sep = "09", sept = "09", oct = "10", nov = "11", dec = "12",
     january = "01", february = "02", march = "03", april = "04", may = "05", june = "06",
     july = "07", august = "08", september = "09", october = "10", november = "11", december = "12"
   )
   normalize_pt_date <- function(x) {
     x <- trimws(x)
-    # Formato longo EN: "September 17, 2026" ou "October 19, 2026"
-    en_m <- regmatches(x, regexec("([A-Za-z]+)\\s+(\\d{1,2}),\\s*(\\d{4})", x))[[1]]
+    # Formato longo EN MDY: "September 17, 2026" ou "January 25 2027"
+    en_m <- regmatches(x, regexec("^([A-Za-z]+)\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,|\\s)\\s*(\\d{4})$", x, ignore.case = TRUE))[[1]]
     if (length(en_m) == 4) {
       mo_key <- tolower(en_m[2])
       if (mo_key %in% names(month_map)) {
         return(sprintf("%s-%s-%02d", en_m[4], month_map[[mo_key]], as.integer(en_m[3])))
       }
     }
+    # Formato longo EN DMY: "27 November 2026" ou "15th October, 2026"
+    en_d <- regmatches(x, regexec("^(\\d{1,2})(?:st|nd|rd|th)?\\s+([A-Za-z]+),?\\s+(\\d{4})$", x, ignore.case = TRUE))[[1]]
+    if (length(en_d) == 4) {
+      mo_key <- tolower(en_d[3])
+      if (mo_key %in% names(month_map)) {
+        return(sprintf("%s-%s-%02d", en_d[4], month_map[[mo_key]], as.integer(en_d[2])))
+      }
+    }
+    # Formato DD-MM-YYYY (usado por ESA Solutions, etc.)
+    dmy_dash <- regmatches(x, regexec("^(\\d{1,2})-(\\d{1,2})-(\\d{4})$", x))[[1]]
+    if (length(dmy_dash) == 4) {
+      return(sprintf("%s-%02d-%02d", dmy_dash[4], as.integer(dmy_dash[3]), as.integer(dmy_dash[2])))
+    }
     key <- normalize_text(x)
     # Formato ordinal: "1º de setembro de 2026" -> normalizar para "1 de setembro de 2026"
     key <- gsub("º", "", key, fixed = TRUE)
     key <- trimws(key)
     # Formato "Mes/YYYY" -> dia 15
-    month_year_match <- regmatches(key, regexec("^([a-zçãéíóúâêô]+)\\s*/?\\s*(\\d{4})$", key))[[1]]
+    month_year_match <- regmatches(key, regexec("^([a-z]+)\\s*/\\s*(\\d{4})$", key))[[1]]
     if (length(month_year_match) == 3) {
       mo_key <- month_year_match[2]
       if (mo_key %in% names(month_map)) {
         return(sprintf("%s-%s-15", month_year_match[3], month_map[[mo_key]]))
       }
     }
-    # Formato longo PT: "1 de setembro de 2026"
+    # Formato longo PT: "1 de setembro de 2026" ou "12 de fevereiro 2027"
     if (grepl(" de ", key, fixed = TRUE)) {
-      m <- regmatches(key, regexec("(\\d{1,2})\\s+de\\s+([a-zçãéíóúâêô]+)\\s+de\\s*(\\d{4})", key))[[1]]
+      m <- regmatches(key, regexec("(\\d{1,2})\\s+de\\s+([a-z]+)(?:\\s+de)?\\s+(\\d{4})", key))[[1]]
       if (length(m) == 4) {
         mo_key <- m[3]
         if (mo_key %in% names(month_map)) {
@@ -381,7 +469,7 @@ extract_dates_from_text <- function(text) {
     if (grepl("\\.", x, fixed = TRUE)) {
       partes <- strsplit(x, "\\.")[[1]]
       if (length(partes) == 3 && nchar(partes[3]) == 4) {
-        return(sprintf("%s-%s-%s", partes[3], partes[2], partes[1]))
+        return(sprintf("%s-%02d-%02d", partes[3], as.integer(partes[2]), as.integer(partes[1])))
       }
     }
     x
@@ -903,7 +991,7 @@ build_scrape_headers <- function(ua = NULL) {
     `User-Agent` = ua,
     `Accept` = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
     `Accept-Language` = "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-    `Accept-Encoding` = "gzip, deflate, br",
+    `Accept-Encoding` = "gzip, deflate",
     `Connection` = "keep-alive",
     `Upgrade-Insecure-Requests` = "1",
     `Sec-Fetch-Dest` = "document",
@@ -1101,37 +1189,70 @@ extract_inscricoes_dates <- function(text) {
 # e filtramos por plausibilidade (hoje-2a .. hoje+2a).
 
 extract_dates_contextual <- function(text, window = 120L, log_path = NULL) {
-  txt <- normalize_ws(text %||% "")
+  txt <- normalize_lines_ws(text %||% "")
   if (!nzchar(txt)) {
     return(as.Date(character()))
   }
-  # "final" isolado foi removido: contaminava com "resultado final" (Q05).
-  keywords <- c("prazo", "deadline", "submiss", "inscri", "until", "due date", "até", "ate")
-  windows <- character()
-  for (kw in keywords) {
-    matches <- gregexpr(paste0("\\b", kw, ".{0,", window, "}"), txt, ignore.case = TRUE, perl = TRUE)[[1]]
-    if (length(matches) == 0L || is.na(matches[[1]])) next
-    for (pos in matches) {
-      start <- max(1L, pos - window)
-      end <- min(nchar(txt), pos + window)
-      windows <- c(windows, substr(txt, start, end))
+  # Reunir quebras de linha suaves dentro de datas em PT/EN (ex.: "17 de fevereiro\nde 2027")
+  txt <- gsub("(?i)(\\b\\d{1,2}\\s+de\\s+[[:alpha:]\u00e7]+)\\s*\n\\s*(de\\s+\\d{4}\\b)", "\\1 \\2", txt, perl = TRUE)
+  txt <- gsub("(?i)(at[\u00e9e](?:\\s+o\\s+dia)?)\\s*\n\\s*(\\d{1,2}\\b)", "\\1 \\2", txt, perl = TRUE)
+  # Split cleanly per line/sentence first so sibling rows (e.g., Resultado on next line) never taint Submissao.
+  clauses <- unlist(strsplit(txt, "\n|(?<=[[:alnum:])])\\.\\s+(?=[[:upper:]])", perl = TRUE))
+  clauses <- trimws(clauses)
+  clauses <- clauses[nzchar(clauses)]
+  if (length(clauses) == 0L) {
+    return(as.Date(character()))
+  }
+  kw_pat <- paste0(
+    "(?:\\b(?:prazo|prazos|deadline|deadlines|submiss\\w*|inscri\\w*|until|due\\s*date|due|target\\s*date|",
+    "closing\\s*date|closing|close\\s*date|closes\\s+on|closed\\s*:|t[eé]rmino|termino|encerramento|",
+    "data\\s+final|data[-\\s]+limite|fechamento|postagem|cronograma|envio\\s+d[ae]s?\\s+proposta\\w*|",
+    "apply\\s+by|candidat\\w*|nomination\\s+deadline|application\\s+deadline|bewerbungsfrist|frist|cutoff|apq)|at[eé]|ate)"
+  )
+  # Cláusulas puramente administrativas (resultado/atualização/publicação) sem menção de envio são descartadas.
+  excl_only <- "atualiz|last updated|resultado|recurso|homologa|divulga|vigencia|publicad|published|posted date|archive date|emitid|assinad|impress|gabarito|classificad|award notif"
+  strong_sub <- "envio d[ae]s? proposta|submiss\\w* d[ae]s? proposta|inscri\\w*.*at[eé]|prazo final|prazo limite|data[-\\s]+limite|data final|closing date|submission deadline|application deadline|nomination deadline|t[eé]rmino do prazo|closed\\s*:"
+  kept <- character()
+  n_cl <- length(clauses)
+  for (ci in seq_len(n_cl)) {
+    cl <- clauses[[ci]]
+    if (!grepl(kw_pat, cl, ignore.case = TRUE, perl = TRUE)) next
+    cl_norm <- normalize_text(cl)
+    if (grepl(excl_only, cl_norm, perl = TRUE) && !grepl(strong_sub, cl_norm, perl = TRUE)) next
+    # Se a linha introduz um rótulo forte de prazo (sem data própria nem pipe de tabela já preenchido), olhar a próxima linha não-excluída
+    if (length(extract_dates_from_text(cl)) == 0L && grepl(strong_sub, cl_norm, perl = TRUE) && ci < n_cl) {
+      nxt <- clauses[[ci + 1L]]
+      nxt_n <- normalize_text(nxt)
+      if (!grepl(excl_only, nxt_n, perl = TRUE) && !grepl("\\|", nxt)) {
+        kept <- c(kept, substr(paste(cl, nxt), 1L, window * 2L + 80L))
+      }
+      next
+    }
+    if (nchar(cl) <= (window * 2L + 40L)) {
+      kept <- c(kept, cl)
+    } else {
+      matches <- gregexpr(kw_pat, cl, ignore.case = TRUE, perl = TRUE)[[1]]
+      if (length(matches) > 0L && matches[[1]] != -1L) {
+        for (pos in matches) {
+          start <- max(1L, pos - window)
+          end <- min(nchar(cl), pos + window)
+          sub_w <- substr(cl, start, end)
+          sub_n <- normalize_text(sub_w)
+          if (grepl(excl_only, sub_n, perl = TRUE) && !grepl(strong_sub, sub_n, perl = TRUE)) next
+          kept <- c(kept, sub_w)
+        }
+      }
     }
   }
-  if (length(windows) == 0L) {
+  if (length(kept) == 0L) {
     return(as.Date(character()))
   }
-  # Sentenças rotuladas como resultado/atualização/vigência/publicação não fornecem prazo de submissão.
-  sentences <- unlist(strsplit(windows, "\n|(?<=[[:alnum:])])\\.\\s+(?=[[:upper:]])", perl = TRUE))
-  excl <- "atualiz|resultado|recurso|homologa|divulga|vigencia|publicad|emitid|assinad|impress|gabarito|classificad"
-  sentences <- sentences[!grepl(excl, normalize_text(sentences))]
-  if (length(sentences) == 0L) {
-    return(as.Date(character()))
-  }
-  all_dates <- unique(extract_dates_from_text(paste(sentences, collapse = "\n")))
+  all_dates <- unique(extract_dates_from_text(paste(kept, collapse = "\n")))
   all_dates <- all_dates[!is.na(all_dates)]
   hoje <- status_today()
-  # Passado de até 10 anos é preservado (evidência histórica de encerramento); futuro limitado a 2 anos.
-  all_dates <- all_dates[all_dates >= (hoje - 3650) & all_dates <= (hoje + 730)]
+  # Ignorar citações legais antigas (ex: Recomendação CE 2003); aceitar 10 anos até +3 anos, mínimo 2015
+  min_dt <- max(as.Date("2015-01-01"), hoje - 3650)
+  all_dates <- all_dates[all_dates >= min_dt & all_dates <= (hoje + 1095)]
   sort(all_dates)
 }
 

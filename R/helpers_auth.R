@@ -1194,11 +1194,14 @@ render_login_overlay <- function(error_msg = NULL, success_msg = NULL, initial_m
     id = "auth_overlay_root",
     class = "auth-overlay-backdrop",
     htmltools::tags$video(
+      id = "auth_bg_video",
       class = "auth-bg-video",
       autoplay = NA,
       loop = NA,
       muted = NA,
       playsinline = NA,
+      preload = "auto",
+      poster = "login_bg.jpg",
       htmltools::tags$source(src = "login_bg.mp4", type = "video/mp4")
     ),
     # Layout inspirado no login do SIG QuIIN: fundo tecnológico, identificação

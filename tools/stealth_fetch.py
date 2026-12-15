@@ -41,12 +41,27 @@ def classify_exception(exc: Exception) -> str:
     return "network_error"
 
 
+def looks_like_spa_shell(text: str) -> bool:
+    head = text[:8000].lower()
+    if '<meta name="fragment"' in head or "<app-root" in head or 'id="__next"></div>' in head:
+        return True
+    if len(text) < 12000 and ("loading..." in head or "__meteor__" in head):
+        return True
+    return False
+
+
 # Strategy 1: curl_cffi (browser TLS impersonation) COM validação de certificado
 try:
     from curl_cffi import requests
     resp = requests.get(url, impersonate="chrome120", timeout=20, verify=True)
     diag["status"] = resp.status_code
-    if resp.status_code == 200 and not looks_like_interstitial(resp.text) and "Just a moment..." not in resp.text and len(resp.content) > 800:
+    if (
+        resp.status_code == 200
+        and not looks_like_interstitial(resp.text)
+        and not looks_like_spa_shell(resp.text)
+        and "Just a moment..." not in resp.text
+        and len(resp.content) > 800
+    ):
         html_content = resp.text
         success = True
         print(f"[STEALTH_FETCH][curl_cffi] Success! Downloaded {len(html_content)} bytes", file=sys.stderr)
@@ -71,8 +86,22 @@ if not success and diag["kind"] != "tls_error":
                 ignore_https_errors=False,
             )
             page = context.new_page()
+            try:
+                page.route("**/*cookie-script*", lambda r: r.abort())
+            except Exception:
+                pass
             page.goto(url, wait_until="domcontentloaded", timeout=30000)
-            time.sleep(3)  # allow JS execution & Cloudflare redirect
+            wait_expr = (
+                "() => document.body && !document.body.innerText.includes('Loading...') && "
+                "(document.body.innerText.trim().length > 1100 || /BNDES|CPSI|Resources|Timeline|Ata Final|Homologa/i.test(document.body.innerText))"
+                if "worldlabs.org" in url.lower()
+                else "() => document.body && !document.body.innerText.includes('Loading...') && document.body.innerText.trim().length > 300"
+            )
+            try:
+                page.wait_for_function(wait_expr, timeout=18000)
+                time.sleep(1.5)
+            except Exception:
+                time.sleep(5)
             html_content = page.content()
             browser.close()
             if len(html_content) > 1000 and not looks_like_interstitial(html_content):

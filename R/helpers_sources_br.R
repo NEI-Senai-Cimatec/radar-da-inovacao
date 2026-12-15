@@ -27,8 +27,8 @@ BR_CANONICAL_URLS <- list(
   bndes = "https://www.bndes.gov.br/wps/portal/site/home/transparencia/licitacoes-contratos/licitacoes/",
   fab_dcta = "https://ieav.dcta.mil.br/index.php/editais",
   embrapa = "https://www.embrapa.br/acessoainformacao/editais",
-  funcap = "https://montenegro.funcap.ce.gov.br/sugba/editais/index_montenegro.php",
-  funcap_montenegro = "https://montenegro.funcap.ce.gov.br/sugba/editais/index_montenegro.php",
+  funcap = "https://montenegro.funcap.ce.gov.br/sugba/editais-site-wordpress",
+  funcap_montenegro = "https://montenegro.funcap.ce.gov.br/sugba/editais-site-wordpress",
   bnb_hubine = "https://www.bnb.gov.br/hub-de-inovacao",
   secti_bahia = "https://www.ba.gov.br/secti/"
 )
@@ -38,7 +38,8 @@ BR_LEGACY_URL_PATTERNS <- c(
   bnb_fundeci = "ConveniosWeb",
   bndes = "onde-estamos/licitacoes-e-compras",
   bnb_hubine = "bnb\\.gov\\.br/hubine/?$",
-  sigitec = "sigitec-competitividade\\.petrobras\\.com\\.br"
+  sigitec = "sigitec-competitividade\\.petrobras\\.com\\.br",
+  funcap = "funcap\\.ce\\.gov\\.br/editais/?$|sugba/editais/index_montenegro"
 )
 
 br_source_url <- function(source_row, id) {
@@ -77,7 +78,7 @@ br_fetch <- function(url, log_path = NULL) {
 br_fetch_pdf_text <- function(url, log_path = NULL) {
   injected <- getOption("fi.br_pdf_fetcher", NULL)
   if (is.function(injected)) return(injected(url))
-  if (is.na(url) || !nzchar(url) || !requireNamespace("pdftools", quietly = TRUE)) return(NA_character_)
+  if (is.na(url) || !nzchar(url)) return(NA_character_)
   tmp <- tempfile(fileext = ".pdf")
   on.exit(unlink(tmp), add = TRUE)
   ok <- tryCatch({
@@ -92,8 +93,15 @@ br_fetch_pdf_text <- function(url, log_path = NULL) {
     if (!is.null(log_path)) log_write(log_path, "WARN", sprintf("PDF indisponivel %s: %s", url, conditionMessage(e)))
     FALSE
   })
-  if (!ok || !file.exists(tmp)) return(NA_character_)
-  tryCatch(paste(pdftools::pdf_text(tmp), collapse = "\n"), error = function(e) NA_character_)
+  if (!ok || !file.exists(tmp) || file.info(tmp)$size == 0) return(NA_character_)
+  if (requireNamespace("pdftools", quietly = TRUE)) {
+    out <- tryCatch(paste(pdftools::pdf_text(tmp), collapse = "\n"), error = function(e) NA_character_)
+    if (!is.na(out) && nchar(gsub("\\s+", "", out)) >= 80L) return(out)
+  }
+  if (exists(".extract_pdf_via_python", mode = "function")) {
+    return(.extract_pdf_via_python(tmp))
+  }
+  NA_character_
 }
 
 # JSON público (TLS validado). Injetável por `options(fi.br_json_fetcher=)`.
@@ -384,9 +392,9 @@ parse_fundeci_detail <- function(html_text, base_url) {
   elig <- paras[grepl("(?i)convida|poder[a\u00e3]o\\s+participar|podem\\s+participar|destina-se", paras, perl = TRUE)]
   objeto <- paras[grepl("(?i)o\\s+objetivo\\s+do\\s+edital|tem\\s+por\\s+objeto|objeto\\s+do\\s+edital", paras, perl = TRUE)]
 
-  # Tabela de prazos (Fases | Prazo): etapa + data (ou intervalo)
+  # Tabela de prazos (Fases | Prazo): etapa + data (ou intervalo) — case-insensitive
   events <- list()
-  trs <- xml2::xml_find_all(main, ".//table[.//th[contains(., 'Fases')]]//tr[td]")
+  trs <- xml2::xml_find_all(main, ".//table[.//*[self::th or self::td][contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'fases')]]//tr[td]")
   for (tr in trs) {
     tds <- .br_ws(xml2::xml_text(xml2::xml_find_all(tr, "./td")))
     if (length(tds) < 2L) next
@@ -396,11 +404,13 @@ parse_fundeci_detail <- function(html_text, base_url) {
     ds <- parse_br_date_token(ds)
     et <- classify_stage_label(label)
     nl <- normalize_text(label)
-    is_project_submission <- grepl("(cadastro e )?(envio|apresentacao|submissao)[^|]{0,30}(projetos|propostas)", nl) &&
+    is_project_submission <- grepl("(cadastro e )?(envio|apresentacao|submissao).*?(projetos|propostas)", nl) &&
       !grepl("resultado|recurso|analise|avaliacao", nl)
     if (is_project_submission && length(ds) >= 2L) {
       events[[length(events) + 1L]] <- data.frame(etapa = "submissao_inicio", data = ds[[1]], hora = NA_character_, trecho = substr(paste(label, cell), 1, 240))
       events[[length(events) + 1L]] <- data.frame(etapa = "submissao_fim", data = ds[[length(ds)]], hora = NA_character_, trecho = substr(paste(label, cell), 1, 240))
+    } else if (is_project_submission && length(ds) == 1L) {
+      events[[length(events) + 1L]] <- data.frame(etapa = "submissao_fim", data = ds[[1]], hora = NA_character_, trecho = substr(paste(label, cell), 1, 240))
     } else if (grepl("^publicacao do edital", nl)) {
       events[[length(events) + 1L]] <- data.frame(etapa = "publicacao", data = ds[[1]], hora = NA_character_, trecho = substr(paste(label, cell), 1, 240))
     } else {
@@ -408,6 +418,12 @@ parse_fundeci_detail <- function(html_text, base_url) {
     }
   }
   ev <- if (length(events)) do.call(rbind, events) else data.frame(etapa = character(), data = as.Date(character()), hora = character(), trecho = character())
+  if (!any(ev$etapa == "submissao_fim")) {
+    dl_txt <- br_extract_deadline_text(text)
+    if (!is.na(dl_txt)) {
+      ev <- rbind(ev, data.frame(etapa = "submissao_fim", data = dl_txt, hora = NA_character_, trecho = "texto corrido (prazo/periodo)"))
+    }
+  }
 
   # Anexos: data + link (edital, errata, comunicados, resultados)
   docs <- list()
@@ -628,7 +644,13 @@ parse_funcap_montenegro <- function(html_text, base_url) {
   rows_open <- xml2::xml_find_all(doc, "//table[@id='tabela-editais-abertos']//tr[td]")
   open_n <- length(rows_open)
   out <- list()
-  for (blk in xml2::xml_find_all(doc, "//div[contains(@class,'bloco-ano-edital')]")) {
+  blks <- xml2::xml_find_all(doc, "//div[contains(@class,'bloco-ano-edital')]")
+  # Ordenar blocos do ano mais recente (ex.: 2026) para o mais antigo (2015)
+  anos <- suppressWarnings(as.integer(sub("^bloco-ano-", "", xml2::xml_attr(blks, "id"))))
+  if (length(blks) > 1L && any(!is.na(anos))) {
+    blks <- blks[order(ifelse(is.na(anos), -1L, anos), decreasing = TRUE)]
+  }
+  for (blk in blks) {
     ano <- sub("^bloco-ano-", "", xml2::xml_attr(blk, "id"))
     current <- NULL; kind <- NA_character_
     for (tr in xml2::xml_find_all(blk, ".//tr[contains(@class,'linha-titulo-edital') or contains(@class,'linha-cabecalho-edital') or contains(@class,'linha-documento-edital')]")) {
@@ -684,26 +706,85 @@ collect_funcap <- function(source_row, max_pages = 1, max_records = 15, use_ai =
                                     latencia_s = fx$latency)
     return(br_result(sid, br_empty_records(), diag, 1L, fx$final_url))
   }
-  recs <- list()
-  for (it in pg$itens) {
-    ed <- Filter(function(d) grepl("(?i)^edital|^chamada", d$grupo %||% "", perl = TRUE), it$docs)
+  max_pdf_scan <- min(length(pg$itens), as.integer(max_records %||% 15L))
+  recs <- list(); pdf_pages <- 0L
+  for (idx in seq_len(min(length(pg$itens), max_pdf_scan * 2L))) {
+    it <- pg$itens[[idx]]
+    ed <- Filter(function(d) {
+      g <- tolower(d$grupo %||% "")
+      grepl("edital|chamada", g, perl = TRUE) && !grepl("resultado|lista|homolog|recurso", g, perl = TRUE)
+    }, it$docs)
     ed_main <- if (length(ed)) ed[[1]] else NULL
-    adendos <- Filter(function(d) grepl("(?i)adendo|errata|retifica", d$nome %||% "", perl = TRUE), it$docs)
+    adendos <- Filter(function(d) grepl("(?i)adendo|errata|retifica|prorroga", d$nome %||% "", perl = TRUE), it$docs)
     pub <- if (!is.null(ed_main)) ed_main$data else as.Date(NA)
+
+    # Extrair prazo dos PDFs do edital e adendos (apenas para os registros mais recentes até max_records)
+    dl <- as.Date(NA); ab <- as.Date(NA); fc <- NA; pdf_txt_all <- ""
+    sched_docs <- list()
+    if (length(recs) < max_pdf_scan) {
+      # Adendos ordenados cronologicamente + edital principal primeiro
+      to_read <- c(if (!is.null(ed_main)) list(list(url = ed_main$url, nome = ed_main$nome, ret = FALSE, ord = 1L)) else list(),
+                   lapply(seq_along(adendos), function(k) list(url = adendos[[k]]$url, nome = adendos[[k]]$nome, ret = TRUE, ord = 1L + k)))
+      for (tdoc in to_read) {
+        if (is.null(tdoc$url) || is.na(tdoc$url) || !grepl("\\.pdf($|\\?)", tdoc$url, ignore.case = TRUE)) next
+        pt <- tryCatch(br_fetch_pdf_text(tdoc$url, log_path), error = function(e) NA_character_)
+        pdf_pages <- pdf_pages + 1L
+        if (!is.na(pt) && nchar(pt) > 40L) {
+          pt_norm <- normalize_lines_ws(pt)
+          pdf_txt_all <- collapse_non_empty(pdf_txt_all, pt_norm, sep = "\n")
+          ev <- extract_labeled_events(pt_norm)
+          # Adendos podem dizer "prorroga ... para o dia 24/11/2025" ou tabela cronograma
+          if (!any(ev$etapa == "submissao_fim") && isTRUE(tdoc$ret)) {
+            dl_ret <- br_extract_deadline_text(pt_norm)
+            if (!is.na(dl_ret)) ev <- rbind(ev, data.frame(etapa = "submissao_fim", data = dl_ret, hora = NA_character_, trecho = "adendo"))
+          }
+          if (nrow(ev) > 0L) {
+            sched_docs[[length(sched_docs) + 1L]] <- list(events = ev, retificado = tdoc$ret, nome = tdoc$url, ordem = tdoc$ord)
+          }
+        }
+      }
+      if (length(sched_docs) > 0L) {
+        sched <- resolve_schedule(sched_docs, now = now)
+        if (!is.na(sched$data_limite)) dl <- parse_date_safe(sched$data_limite)
+        if (!is.na(sched$data_abertura)) ab <- parse_date_safe(sched$data_abertura)
+      }
+      if (is.na(dl) && nzchar(pdf_txt_all)) {
+        dl_c <- tryCatch(.extract_deadline_from_cronograma_section(pdf_txt_all), error = function(e) NA_character_)
+        if (!is.na(dl_c)) dl <- parse_date_safe(dl_c)
+        if (is.na(dl)) {
+          ctx_c <- extract_dates_contextual(pdf_txt_all)
+          if (length(ctx_c) > 0L) dl <- pick_next_or_latest_deadline(ctx_c)
+        }
+      }
+      if (is.na(dl) && nzchar(pdf_txt_all) && detect_rolling_submission(pdf_txt_all)) fc <- TRUE
+    }
+
+    has_res <- any(grepl("(?i)^resultado", vapply(it$docs, function(d) paste(d$grupo %||% "", d$nome %||% ""), character(1)), perl = TRUE))
+    st_of <- if (!is.na(dl)) {
+      if (dl >= br_today()) "aberto" else "encerrado"
+    } else if (isTRUE(fc) && !has_res) {
+      "aberto"
+    } else {
+      "encerrado"
+    }
     prov <- list(make_provenance("titulo", it$titulo, fx$final_url, it$titulo, "html:tr.linha-titulo-edital", "oficial", now),
-                 make_provenance("status_oficial", "encerrado", fx$final_url, "Se\u00e7\u00e3o 'Editais Encerrados'", "html:div.bloco-ano-edital", "oficial", now),
+                 make_provenance("status_oficial", st_of, fx$final_url, "Se\u00e7\u00e3o 'Editais Encerrados' / PDF cronograma", "html:div.bloco-ano-edital", "oficial", now),
                  make_provenance("data_publicacao", pub, fx$final_url, if (!is.null(ed_main)) ed_main$nome else NA, "html:tr.linha-documento-edital", "oficial", now))
-    obs <- paste(c(fallback_note, "Item listado na se\u00e7\u00e3o 'Editais Encerrados' da plataforma oficial; prazo de submiss\u00e3o n\u00e3o extra\u00eddo (est\u00e1 no PDF do edital/adendos).",
-                   if (length(adendos)) sprintf("%d adendo(s)/errata(s) publicados: o PDF vigente prevalece.", length(adendos))), collapse = " ")
+    if (!is.na(dl)) {
+      prov <- c(prov, list(make_provenance("data_limite", dl, if (!is.null(ed_main)) ed_main$url else fx$final_url, "Cronograma PDF/Adendo", "pdf:cronograma", "oficial", now)))
+    }
+    obs <- paste(c(fallback_note,
+                   if (!is.na(dl)) sprintf("Prazo extra\u00eddo do PDF/adendo (%s).", format(dl, "%d/%m/%Y"))
+                   else "Prazo n\u00e3o leg\u00edvel em texto (PDF digitalizado ou fluxo cont\u00ednuo).",
+                   if (length(adendos)) sprintf("%d adendo(s)/errata(s) considerados.", length(adendos))), collapse = " ")
     recs[[length(recs) + 1L]] <- br_record(
       fonte = sid, entidade = "FUNCAP", nome_fonte = "FUNCAP", titulo = it$titulo,
       link_origem = fx$final_url, link_detalhe = paste0(fx$final_url, "#", sanitize_id(it$titulo)),
       link_pdf = if (!is.null(ed_main)) ed_main$url else NA_character_,
-      data_publicacao = pub, status_oficial = "encerrado",
+      data_publicacao = pub, data_abertura = ab, data_limite = dl, fluxo_continuo = fc, status_oficial = st_of,
       id_chamada = { cid <- extract_call_id(it$titulo); if (is.na(cid)) NA_character_ else paste(cid, it$ano) },
       observacoes = obs, provenance = prov, tipo_default = "fomento", now = now,
-      texto_bruto = paste(it$titulo, paste(vapply(it$docs, function(d) d$nome %||% "", character(1)), collapse = "; ")))
-    # sem número oficial reconhecível, a identidade usa a URL do PDF do edital (estável), não o título/prazo
+      texto_bruto = collapse_non_empty(it$titulo, paste(vapply(it$docs, function(d) d$nome %||% "", character(1)), collapse = "; "), substr(pdf_txt_all, 1L, 12000L), sep = "\n"))
     if (is.na(extract_call_id(it$titulo)) && !is.null(ed_main) && !is.na(ed_main$url)) {
       recs[[length(recs)]]$id_registro <- stable_opportunity_id(sid, url = ed_main$url)
     }
@@ -712,10 +793,10 @@ collect_funcap <- function(source_row, max_pages = 1, max_records = 15, use_ai =
   diag <- make_source_diagnostics(
     if (fin$n_aceitos > 0L) (if (!is.na(fallback_note)) "parcial" else "sucesso") else "vazio_confirmado",
     n_candidatos = length(pg$itens), n_aceitos = fin$n_aceitos, n_rejeitados = length(pg$itens) - fin$n_aceitos,
-    motivos_rejeicao = fin$rejeitados, url_final = fx$final_url, latencia_s = fx$latency, truncado = fin$truncado, paginas = 1L,
-    mensagem = sprintf("%d edital(is) na plataforma Montenegro (se\u00e7\u00e3o Abertos: %d linha(s)); fonte usada: %s%s",
-                       fin$n_aceitos, pg$abertos_n, used, if (!is.na(fallback_note)) paste0(" | ", fallback_note) else ""))
-  br_result(sid, fin$records, diag, 1L, fx$final_url)
+    motivos_rejeicao = fin$rejeitados, url_final = fx$final_url, latencia_s = fx$latency, truncado = fin$truncado, paginas = 1L + pdf_pages,
+    mensagem = sprintf("%d edital(is) na plataforma Montenegro (se\u00e7\u00e3o Abertos: %d linha(s), %d PDFs lidos); fonte usada: %s%s",
+                       fin$n_aceitos, pg$abertos_n, pdf_pages, used, if (!is.na(fallback_note)) paste0(" | ", fallback_note) else ""))
+  br_result(sid, fin$records, diag, 1L + pdf_pages, fx$final_url)
 }
 register_collector("funcap", collect_funcap, "FUNCAP: plataforma oficial de editais (TLS validado; sem bypass)")
 
@@ -1248,6 +1329,28 @@ collect_secti_bahia <- function(source_row, max_pages = 1, max_records = 15, use
     if (!isTRUE(det$ok)) {
       rejeitados <- c(rejeitados, det$reject_reason %||% "rejeitado")
       next
+    }
+    if (is.na(det$data_limite) && !isTRUE(det$fluxo_continuo) && !is.na(det$link_pdf) && nzchar(det$link_pdf)) {
+      pt <- tryCatch(br_fetch_pdf_text(det$link_pdf, log_path), error = function(e) NA_character_)
+      if (!is.na(pt) && nchar(pt) > 40L) {
+        pt_norm <- normalize_lines_ws(pt)
+        dl_pdf <- extract_submission_deadline_strict(pt_norm)
+        if (is.na(dl_pdf) && exists(".extract_deadline_from_cronograma_section", mode = "function")) {
+          c_str <- tryCatch(.extract_deadline_from_cronograma_section(pt_norm), error = function(e) NA_character_)
+          if (!is.na(c_str)) dl_pdf <- parse_date_safe(c_str)
+        }
+        if (is.na(dl_pdf)) {
+          ctx_pdf <- extract_dates_contextual(pt_norm)
+          if (length(ctx_pdf) > 0L) dl_pdf <- pick_next_or_latest_deadline(ctx_pdf)
+        }
+        if (!is.na(dl_pdf)) {
+          det$data_limite <- dl_pdf
+          det$status_oficial <- if (dl_pdf < br_today()) "encerrado" else "aberto"
+        } else if (detect_rolling_submission(pt_norm)) {
+          det$fluxo_continuo <- TRUE
+          det$status_oficial <- "aberto"
+        }
+      }
     }
 
     prov <- list(

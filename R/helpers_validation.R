@@ -271,23 +271,45 @@ filter_validated <- function(df) {
 .RE_NAV_TITLE <- paste0(
   "^(how to apply( to .*)?|latest news|news|funding|getting started|about( .*)?|manage your award|",
   "information for .*|office of .*|esa business ambassadors|growth projects|",
-  "inicio \\| .*|home|pesquisa de premios|como tomamos decisoes.*|solicite uma alteracao.*|",
+  "inicio \\| .*|home|pesquisa de pr[eê]mios|como tomamos decisoes.*|solicite uma alteracao.*|",
   "enviando sua proposta|financiamento para .*|international collaboration opportunities|",
   "comunicado|[0-9]{8} comunicado|fomento( - .*)?|valores vigentes|categoria [a-z]|",
-  "stage [a-z] selection|technology drives exploration)$")
+  "stage [a-z] selection|technology drives exploration|",
+  "cop\\s*30|produtos digitais.*|premios|premio capes de tese|",
+  "preparing your proposal|grants\\.gov|research\\.gov|search funding opportunities|",
+  "cise (computing|software|center-scale|human-centered|cyber).*|",
+  "directorate for .*|advanced research and technology division|",
+  "strategic petroleum reserve.*|increase american energy.*|science and innovation program offices|",
+  "energy (reliability|exports|infrastructure|innovation|program offices)|",
+  "leadership (&|and) organization|affordable energy.*|independent offices|staff offices|",
+  "priorities|nuclear (energy|security)|powering today.*|subscribe( to .*)?|the genesis mission|",
+  "learn more about news.*|bolsistas|lei catarinense.*|qualificacao mpsbr|inclusao digital|",
+  "sobre o cimatec connect|organizacoes e apoiadores.*|oportunidades para startups|inteligencia e conexao.*|",
+  "senai cimatec - senai cimatec|editais e chamadas dos programas da softex|javascript is disabled|sam\\.gov|sam acquisition 360|solicitation)$")
 
 # Documentos que acompanham editais mas não são editais
 .RE_DOC_TITLE <- paste0(
   "declaracao de reconhecimento|relacao das inscricoes|programas de pos-graduacao que aderiram|",
   "notice of (court orders|equal employment)|resultado (final|preliminar)|",
   "selecionam pesquisa|^special guidelines|^diretrizes especiais para envio|",
-  "travel services|vehicle rental|aluguel de veiculos")
+  "travel services|vehicle rental|aluguel de veiculos|",
+  "funding-support|modelo de projeto|formulario de |planilha de |ato n[ºo°.]*\\s*[0-9]+/|plano de assistencia medica")
 
 # Notícias e comunicados de imprensa
 .RE_NEWS_TITLE <- paste0(
   "^(energy department|doe|nasa|darpa|nsf|embrapii|finep|cnpq) (announces|launches|awards|anuncia|lanca|seleciona)|",
-  "^nasa (astronaut|space grant)|crew reflects|expands quest|answer questions from")
-.RE_NEWS_URL <- "darpa\\.mil/research/programs/|/news(-release)?/|/articles?/|/learning-resources/|/latest-news|/centers-and-facilities/|/noticias?/"
+  "^nasa (astronaut|space grant)|crew reflects|expands quest|answer questions from|",
+  "^time best inventions|^new nasa seed funding primes|revista inovacao fapema")
+.RE_NEWS_URL <- paste0(
+  "darpa\\.mil/research/programs/|/news(-release)?/|/articles?/|/learning-resources/|/latest-news|",
+  "/centers-and-facilities/|/noticias?/|/blogs?/|/honors/|/program-news|",
+  "sbir_sttr/(?:program-news|taba|program-resources|phase-i/?$)|new-nasa-seed-funding|/space-technology-mission-directorate/?$|",
+  "revista\\.fapema\\.br|observatorio2\\.fapeal\\.br/bolsas|leis\\.alesc\\.sc\\.gov\\.br|",
+  "mpsbr\\.softex\\.br|lis\\.softex\\.br|softex\\.br/editais/\\?e-page-|",
+  "cimatec-connect\\.onrender\\.com/(sobre|index|organizacoes|oportunidades)\\.html|^https?://senaicimatec\\.com\\.br/?$|",
+  "/centrais-de-conteudo/(cop-30|produtos-digitais)|/assuntos/premios/?$|",
+  "nsf\\.gov/(funding/(preparing-proposal|merit-review)|policies/pappg|funding/opportunities/oise/?$|cise(?:/|$)|awardsearch)|research\\.gov|grants\\.gov/?$|",
+  "public\\.govdelivery\\.com|/grants/subscribe/?$|energy\\.gov/(?:$|#|\\?|topics/|independent-offices|staff-offices|leadership-organization|energy-program-offices|science-and-innovation-program-offices|undersecretaryforscience/genesis-mission/genesis-mission#)")
 
 # Link quebrado: o coletor do portal europeu gravou dezenas de registros apontando para
 # ".../topicDetails/.json" (sem o código do tópico) — títulos só com código de chamadas

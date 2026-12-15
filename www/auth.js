@@ -806,6 +806,7 @@
 
         $('#auth_overlay_root').stop(true, true).fadeIn(200);
         sessionRestored = false;
+        ensureLoginBgVideo();
       }
     });
 
@@ -836,6 +837,7 @@
       $('body').removeClass('authenticated');
       $('#quiin_recovery_instant_css, #quiin_restore_instant_css, #quiin_early_auth_css, #quiin_instant_auth_css').remove();
       $('#auth_overlay_root').stop(true, true).fadeIn(150);
+      ensureLoginBgVideo();
 
       if (window.isUserInRecovery()) {
         window.enforceResetTab();
@@ -882,6 +884,7 @@
       $('body').removeClass('authenticated');
       $('#quiin_recovery_instant_css, #quiin_restore_instant_css, #quiin_early_auth_css, #quiin_instant_auth_css').remove();
       $('#auth_overlay_root').stop(true, true).fadeIn(150);
+      ensureLoginBgVideo();
       var elRestoring = document.getElementById('auth_restoring_state');
       var elLogin = document.getElementById('auth_form_login');
       var elTabs = document.querySelector('.auth-tabs-nav');
@@ -1344,6 +1347,7 @@
           console.warn('[AUTH] Failsafe acionado: sessão não restaurada em 45s. Destravando formulário de login.');
           window.exibirModoAuth('login');
           $('#auth_overlay_root').stop(true, true).fadeIn(150);
+      ensureLoginBgVideo();
         }
       }, 45000);
     }
@@ -1414,8 +1418,37 @@
     }
   }
 
+  function ensureLoginBgVideo() {
+    var v = document.getElementById('auth_bg_video') || document.querySelector('.auth-bg-video');
+    if (!v) return;
+    if (!v.dataset.bgBound) {
+      v.dataset.bgBound = '1';
+      v.addEventListener('error', function() {
+        v.style.display = 'none';
+      });
+      v.addEventListener('canplay', function() {
+        if (!document.body.classList.contains('authenticated') && v.paused) {
+          v.muted = true;
+          v.play().catch(function() {});
+        }
+      });
+    }
+    if (document.body && document.body.classList.contains('authenticated')) return;
+    try {
+      v.muted = true;
+      v.defaultMuted = true;
+      v.playsInline = true;
+      v.loop = true;
+      if (v.paused) {
+        var p = v.play();
+        if (p && typeof p.catch === 'function') p.catch(function() {});
+      }
+    } catch(e) {}
+  }
+
   // Inicia detecção de recuperação e restauração de forma unificada e segura
   function handleInitialAuthState() {
+    ensureLoginBgVideo();
     initSessionRestore();
   }
 

@@ -55,14 +55,14 @@ parse_br_date_token <- function(x) {
 classify_stage_label <- function(label) {
   l <- normalize_text(label %||% "")
   if (!nzchar(l)) return("outro")
-  if (grepl("resultado final|resultado definitivo|divulgacao do resultado final|homologacao|final result", l)) return("resultado_final")
+  if (grepl("resultado final|resultado definitivo|divulgacao do resultado|homologacao|final result", l)) return("resultado_final")
   if (grepl("resultado (inicial|preliminar|parcial|provisorio)|classificatorio|preliminary result", l)) return("resultado_preliminar")
   if (grepl("recurso|recursal|interposicao|appeal", l)) return("recurso")
   if (grepl("implementacao|assinatura|outorga|vigencia|inicio das atividades|inicio do projeto|grant agreement", l)) return("implementacao")
   if (grepl("avaliacao|julgamento|analise|selecao dos|evaluation|review", l)) return("avaliacao")
   if (grepl("(inicio|abertura|a partir de|opening date|opens|application opens|call opens|released).*(recebimento|inscri|proposta|submissao|envio|candidatura|proposal|application)|(recebimento|inscri\\w*|submissao|envio|proposal|application).*(inicio|abertura|open|start)", l) &&
       !grepl("termino|encerramento|fim |prazo final|limite|deadline|due|clos", l)) return("submissao_inicio")
-  if (grepl("(termino|encerramento|fim |fim$|prazo final|ultimo dia|data limite|limite|prazo para|ate|deadline|due date|closing date|proposals due|application deadline|submission deadline|apply by|cutoff date|closing|submission close).*(recebimento|inscri|proposta|submissao|envio|candidatura|proposal|application)?|(recebimento|inscri\\w*|submissao|envio de propostas|proposals?|applications?).*(ate|deadline|due|closing|cutoff)|\\b(deadline|due date|closing date|proposals due|apply by|due)\\b", l)) return("submissao_fim")
+  if (grepl("(termino|encerramento|fim |fim$|prazo final|ultimo dia|data limite|data final|fechamento|limite|prazo para|ate|deadline|due date|target date|proposals due|application deadline|submission deadline|nomination deadline|closing date|closing:|close date|closes on|closed\\s*:|apply by|cutoff date|closing|submission close).*(recebimento|inscri|proposta|pre-proposta|submissao|envio|candidatura|postagem|formulario|proposal|application|apq)?|(recebimento|inscri\\w*|submissao|envio de propostas|envio das propostas|envio das versoes finais|envio das pre-propostas|pre-propostas|proposals?|applications?).*(ate|deadline|due|target|closing|cutoff)|\\b(deadline|due date|target date|closing date|proposals due|apply by|due|nomination deadline|application deadline)\\b|^(full|preliminary) proposals?\\b|(?:submissao|envio)\\s+das\\s+(?:pre-?propostas?|propostas?|versoes\\s+finais)\\b", l)) return("submissao_fim")
   "outro"
 }
 
@@ -76,22 +76,53 @@ classify_stage_label <- function(label) {
   NA_character_
 }
 
+.extract_row_label <- function(flat, st, fallback_start = 1L) {
+  pre <- substr(flat, max(1L, st - 260L), st - 1L)
+  nl_pos <- gregexpr("\n", pre, fixed = TRUE)[[1]]
+  if (length(nl_pos) > 0L && nl_pos[[1]] != -1L) {
+    last_nl <- nl_pos[[length(nl_pos)]]
+    after_nl <- trimws(substr(pre, last_nl + 1L, nchar(pre)))
+    if (nzchar(after_nl)) {
+      # Se a linha atual tiver apenas prefixo solto de data ("Até o dia", "Até", etc.), incluir linhas anteriores da mesma célula
+      clean_pfx <- tolower(trimws(sub("\\s*\\|\\s*$", "", after_nl)))
+      is_date_prefix <- grepl("^(?:at[\u00e9e](?:\\s+o\\s+dia)?|em|para|de|\u00e0|a|until|by|before)$", clean_pfx, perl = TRUE)
+      if (is_date_prefix && length(nl_pos) >= 2L) {
+        start_prev <- if (length(nl_pos) >= 3L) nl_pos[[length(nl_pos) - 2L]] + 1L else 1L
+        prev_chunk <- gsub("\n", " ", trimws(substr(pre, start_prev, last_nl - 1L)))
+        if (nzchar(prev_chunk) && !grepl("\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4}", prev_chunk)) {
+          return(trimws(paste(prev_chunk, after_nl)))
+        }
+      }
+      return(after_nl)
+    }
+    # Date was at the start of a new line: fall back to the preceding lines without dates
+    before_nl <- substr(pre, 1L, last_nl - 1L)
+    prev_nl <- gregexpr("\n", before_nl, fixed = TRUE)[[1]]
+    prev_st <- if (length(prev_nl) > 0L && prev_nl[[1]] != -1L) prev_nl[[length(prev_nl)]] + 1L else 1L
+    return(trimws(substr(before_nl, prev_st, nchar(before_nl))))
+  }
+  trimws(substr(flat, max(fallback_start, st - 200L), st - 1L))
+}
+
 # Extrai eventos rotulados (etapa, data, hora, trecho).
-# Suporta formatos: DD/MM/AAAA, DD.MM.AAAA, ISO (AAAA-MM-DD), datas textuais em PT e EN.
+# Suporta formatos: DD/MM/AAAA, DD-MM-AAAA, DD.MM.AAAA, ISO (AAAA-MM-DD), datas textuais em PT e EN.
 extract_labeled_events <- function(text) {
-  txt <- as.character(text %||% "")
+  txt <- sanitize_utf8_text(as.character(text %||% ""))
   if (length(txt) != 1L || is.na(txt) || !nzchar(txt)) {
     return(data.frame(etapa = character(), data = as.Date(character()), hora = character(), trecho = character(),
                       stringsAsFactors = FALSE))
   }
   txt <- gsub("\u00a0", " ", txt, fixed = TRUE)
-  flat <- gsub("[ \t]*\r?\n[ \t]*", " ", txt)
-  flat <- gsub(" {2,}", "  ", flat)
+  flat <- gsub("\r\n?", "\n", txt, perl = TRUE)
+  flat <- gsub("[ \t]+", " ", flat, perl = TRUE)
+  flat <- gsub(" *\n *", "\n", flat, perl = TRUE)
+  flat <- gsub("(?i)(\\b\\d{1,2}\\s+de\\s+[[:alpha:]\u00e7]+)\\s*\n\\s*(?:de\\s+)?(\\d{4}\\b)", "\\1 de \\2", flat, perl = TRUE)
+  flat <- gsub("(?i)(\\b\\d{4})\\s*\n\\s*((?:\u00e0|a|at\u00e9|ate)\\s+\\d{1,2}\\s+de\\s+)", "\\1 \\2", flat, perl = TRUE)
   
   rows <- list()
   
-  # 1. Regex para datas com separador (/ ou .)
-  re_dmy <- "(?:(\\d{1,2})\\s*(?:\u00e0|a|ate|at\u00e9|-)\\s*)?(\\d{1,2})[/.](\\d{1,2})[/.](\\d{4}|\\d{2})(?!\\d)"
+  # 1. Regex para datas com separador (/, . ou -) em formato dia-mês-ano
+  re_dmy <- "(?<!\\d)(?:(\\d{1,2})\\s*(?:\u00e0|a|ate|at\u00e9|-)\\s*)?(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{4}|\\d{2})(?!\\d)"
   locs <- gregexpr(re_dmy, flat, perl = TRUE)[[1]]
   if (length(locs) > 0L && locs[[1]] != -1L) {
     lens <- attr(locs, "match.length")
@@ -99,7 +130,7 @@ extract_labeled_events <- function(text) {
     for (k in seq_along(locs)) {
       st <- locs[[k]]; en <- st + lens[[k]] - 1L
       tok <- substr(flat, st, en)
-      label <- trimws(substr(flat, max(prev_end + 1L, st - 200L), st - 1L))
+      label <- .extract_row_label(flat, st, fallback_start = prev_end + 1L)
       mm <- regmatches(tok, regexec(re_dmy, tok, perl = TRUE))[[1]]
       d_end <- .mk_date(mm[[3]], mm[[4]], mm[[5]])
       d_start <- if (nzchar(mm[[2]])) .mk_date(mm[[2]], mm[[4]], mm[[5]]) else as.Date(NA)
@@ -124,7 +155,7 @@ extract_labeled_events <- function(text) {
     for (k in seq_along(locs_iso)) {
       st <- locs_iso[[k]]; en <- st + lens[[k]] - 1L
       tok <- substr(flat, st, en)
-      label <- trimws(substr(flat, max(1L, st - 200L), st - 1L))
+      label <- .extract_row_label(flat, st)
       mm <- regmatches(tok, regexec(re_iso, tok, perl = TRUE))[[1]]
       d <- .mk_date(mm[[4]], mm[[3]], mm[[2]])
       if (is.na(d)) next
@@ -135,17 +166,17 @@ extract_labeled_events <- function(text) {
     }
   }
 
-  # 3. Regex para datas textuais em PT (Ex: 15 de novembro de 2026)
-  re_txt_pt <- "(?<!\\d)(\\d{1,2})(?:o|\\.)?\\s+de\\s+([a-zç]+)\\s+de\\s+(\\d{4})(?!\\d)"
+  # 3. Regex para datas textuais em PT (Ex: 15 de novembro de 2026 ou 12 de fevereiro 2027)
+  re_txt_pt <- "(?<!\\d)(\\d{1,2})(?:o|º|\\.)?\\s+de\\s+([a-zç]+)(?:\\s+de)?\\s+(\\d{4})(?!\\d)"
   locs_pt <- gregexpr(re_txt_pt, flat, perl = TRUE, ignore.case = TRUE)[[1]]
   if (length(locs_pt) > 0L && locs_pt[[1]] != -1L) {
     lens <- attr(locs_pt, "match.length")
     for (k in seq_along(locs_pt)) {
       st <- locs_pt[[k]]; en <- st + lens[[k]] - 1L
       tok <- substr(flat, st, en)
-      label <- trimws(substr(flat, max(1L, st - 200L), st - 1L))
+      label <- .extract_row_label(flat, st)
       mm <- regmatches(tok, regexec(re_txt_pt, tok, perl = TRUE, ignore.case = TRUE))[[1]]
-      m_name <- tolower(mm[[3]])
+      m_name <- normalize_text(mm[[3]])
       if (m_name %in% names(.MONTHS_ALL)) {
         d <- .mk_date(mm[[2]], .MONTHS_ALL[[m_name]], mm[[4]])
         if (!is.na(d)) {
@@ -158,15 +189,15 @@ extract_labeled_events <- function(text) {
     }
   }
 
-  # 4. Regex para datas textuais em EN (Ex: November 15, 2026 e 15 November 2026)
-  re_txt_en_mdy <- "\\b([a-z]+)\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})(?!\\d)"
+  # 4. Regex para datas textuais em EN (Ex: November 15, 2026, January 25 2027, 15 November 2026)
+  re_txt_en_mdy <- "\\b([a-z]+)\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,|\\s)\\s*(\\d{4})(?!\\d)"
   locs_en1 <- gregexpr(re_txt_en_mdy, flat, perl = TRUE, ignore.case = TRUE)[[1]]
   if (length(locs_en1) > 0L && locs_en1[[1]] != -1L) {
     lens <- attr(locs_en1, "match.length")
     for (k in seq_along(locs_en1)) {
       st <- locs_en1[[k]]; en <- st + lens[[k]] - 1L
       tok <- substr(flat, st, en)
-      label <- trimws(substr(flat, max(1L, st - 200L), st - 1L))
+      label <- .extract_row_label(flat, st)
       mm <- regmatches(tok, regexec(re_txt_en_mdy, tok, perl = TRUE, ignore.case = TRUE))[[1]]
       m_name <- tolower(mm[[2]])
       if (m_name %in% names(.MONTHS_ALL)) {
@@ -188,7 +219,7 @@ extract_labeled_events <- function(text) {
     for (k in seq_along(locs_en2)) {
       st <- locs_en2[[k]]; en <- st + lens[[k]] - 1L
       tok <- substr(flat, st, en)
-      label <- trimws(substr(flat, max(1L, st - 200L), st - 1L))
+      label <- .extract_row_label(flat, st)
       mm <- regmatches(tok, regexec(re_txt_en_dmy, tok, perl = TRUE, ignore.case = TRUE))[[1]]
       m_name <- tolower(mm[[3]])
       if (m_name %in% names(.MONTHS_ALL)) {

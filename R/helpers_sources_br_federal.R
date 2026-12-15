@@ -587,7 +587,8 @@ parse_bndes_chamadas <- function(html_text, base_url) {
   flush()
   if (!length(rows)) return(tibble::tibble(titulo = character(), descricao = character(), url = character(), secao = character()))
   tibble::tibble(titulo = vapply(rows, `[[`, "", "titulo"), descricao = vapply(rows, function(r) r$descricao, ""),
-                 url = vapply(rows, function(r) r$url, ""), secao = vapply(rows, function(r) r$secao %||% NA_character_, ""))
+                 url = vapply(rows, function(r) r$url, ""), secao = vapply(rows, function(r) r$secao %||% NA_character_, ""),
+                 extra_text = vapply(rows, function(r) paste(r$extra %||% character(), collapse = "\n"), ""))
 }
 
 collect_bndes <- function(source_row, max_pages = 2, max_records = 15, use_ai = FALSE, log_path = NULL) {
@@ -618,6 +619,60 @@ collect_bndes <- function(source_row, max_pages = 2, max_records = 15, use_ai = 
     em_andamento <- grepl("(?i)em\\s+andamento", cd$secao, perl = TRUE)
     so <- if (realizada) "encerrado" else NA_character_
     ext <- !is.na(cd$url) && !grepl("(^|\\.)bndes\\.gov\\.br", sub("^https?://", "", cd$url))
+    dl <- as.Date(NA); ab <- as.Date(NA); is_fc <- NA; det_txt <- cd$extra_text %||% ""
+    ctx_loc <- extract_dates_contextual(paste(cd$titulo, cd$descricao %||% "", det_txt, sep = "\n"))
+    if (length(ctx_loc) > 0L) dl <- pick_next_or_latest_deadline(ctx_loc)
+    if (is.na(dl) && !is.na(cd$url) && nzchar(cd$url)) {
+      pg_det <- tryCatch({
+        if (grepl("worldlabs\\.org", cd$url, ignore.case = TRUE)) {
+          safe_request_page_stealth(cd$url, log_path = log_path)
+        } else {
+          safe_request_page(cd$url, log_path = log_path, use_browser_fallback = FALSE)
+        }
+      }, error = function(e) list(ok = FALSE, html = NULL))
+      if (isTRUE(pg_det$ok) && !is.null(pg_det$html)) {
+        try(xml2::xml_remove(xml2::xml_find_all(pg_det$html, "//script|//style|//noscript")), silent = TRUE)
+        stxt <- normalize_lines_ws(rvest::html_text(pg_det$html))
+        if (!nzchar(stxt)) stxt <- .extract_structured_page_text(pg_det$html) %||% ""
+        det_txt <- collapse_non_empty(det_txt, stxt, sep = "\n")
+        s_dl <- extract_submission_deadline_strict(stxt)
+        if (!is.na(s_dl)) {
+          dl <- s_dl
+        } else {
+          c_dl <- extract_dates_contextual(stxt)
+          if (length(c_dl) > 0L) dl <- pick_next_or_latest_deadline(c_dl)
+        }
+        if (is.na(dl) && detect_rolling_submission(stxt)) is_fc <- TRUE
+        re_wl_closed <- "\\b(closed|encerrad[ao]|ended|finalizad[ao])\\b|avalia[cç][aã]o final|etapa de refinamento|inscri[cç][oõ]es aprovadas|resultado final|homologa[cç][aã]o|ata final|ata de conclus[aã]o|raz[oõ]es recursais|contrarraz[oõ]es"
+        if (is.na(so) && grepl(re_wl_closed, tolower(stxt), perl = TRUE)) so <- "encerrado"
+      }
+      if (is.na(dl) && grepl("worldlabs\\.org", cd$url, ignore.case = TRUE) && !grepl("/resources/?$", cd$url)) {
+        res_u <- paste0(sub("/+$", "", cd$url), "/resources")
+        pg_res <- tryCatch(safe_request_page_stealth(res_u, log_path = log_path), error = function(e) list(ok = FALSE, html = NULL))
+        if (isTRUE(pg_res$ok) && !is.null(pg_res$html)) {
+          try(xml2::xml_remove(xml2::xml_find_all(pg_res$html, "//script|//style|//noscript")), silent = TRUE)
+          rtxt <- normalize_lines_ws(rvest::html_text(pg_res$html))
+          det_txt <- collapse_non_empty(det_txt, rtxt, sep = "\n")
+          s_dl2 <- extract_submission_deadline_strict(rtxt)
+          if (!is.na(s_dl2)) {
+            dl <- s_dl2
+          } else {
+            c_dl2 <- extract_dates_contextual(rtxt)
+            if (length(c_dl2) > 0L) dl <- pick_next_or_latest_deadline(c_dl2)
+          }
+          best_pdf <- tryCatch(.pick_best_pdf_url(pg_res$html, res_u), error = function(e) NA_character_)
+          if (is.na(dl) && !is.na(best_pdf) && nzchar(best_pdf)) {
+            pt_w <- tryCatch(extract_text_from_pdf(best_pdf, log_path = log_path), error = function(e) NA_character_)
+            if (!is.na(pt_w) && nzchar(pt_w)) {
+              dl_w <- extract_submission_deadline_strict(pt_w)
+              if (!is.na(dl_w)) dl <- dl_w
+            }
+          }
+          re_wl_closed <- "\\b(closed|encerrad[ao]|ended|finalizad[ao])\\b|avalia[cç][aã]o final|etapa de refinamento|inscri[cç][oõ]es aprovadas|resultado final|homologa[cç][aã]o|ata final|ata de conclus[aã]o|raz[oõ]es recursais|contrarraz[oõ]es"
+          if (is.na(so) && grepl(re_wl_closed, tolower(rtxt), perl = TRUE)) so <- "encerrado"
+        }
+      }
+    }
     obs <- paste(c(
       if (em_andamento) "Listada como 'em andamento' (pode ser sele\u00e7\u00e3o ou execu\u00e7\u00e3o contratual): abertura efetiva de propostas deve ser confirmada no detalhe/edital.",
       if (ext) sprintf("Plataforma externa vinculada oficialmente pelo BNDES (%s); proveni\u00eancia preservada.", sub("^https?://([^/]+).*$", "\\1", cd$url))), collapse = " ")
@@ -625,8 +680,10 @@ collect_bndes <- function(source_row, max_pages = 2, max_records = 15, use_ai = 
       fonte = sid, entidade = "BNDES", nome_fonte = "BNDES", titulo = cd$titulo, link_origem = fc$final_url,
       link_detalhe = cd$url, descricao = cd$descricao, descricao_completa = cd$descricao,
       tipo_oportunidade = "cpsi", modalidade = "contratacao de solucao inovadora",
-      valor_total = NA_real_, status_oficial = so, id_chamada = extract_call_id(cd$titulo),
-      observacoes = if (nzchar(obs)) obs else NA_character_, now = now, texto_bruto = paste(cd$titulo, cd$descricao),
+      valor_total = NA_real_, data_abertura = ab, data_limite = dl, fluxo_continuo = is_fc,
+      status_oficial = so, id_chamada = extract_call_id(cd$titulo),
+      observacoes = if (nzchar(obs)) obs else NA_character_, now = now,
+      texto_bruto = collapse_non_empty(cd$titulo, cd$descricao, det_txt, sep = "\n"),
       provenance = list(make_provenance("titulo", cd$titulo, fc$final_url, cd$titulo, "html:h4", "oficial", now),
                         make_provenance("objeto", cd$descricao, fc$final_url, cd$descricao, "html:p", "oficial", now),
                         make_provenance("status_oficial", so, fc$final_url, cd$secao, "html:h3 secao", "oficial", now)))

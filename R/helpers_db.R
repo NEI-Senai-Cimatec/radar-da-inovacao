@@ -293,7 +293,7 @@ source_catalog <- function() {
     "cnpq", "Conselho Nacional de Desenvolvimento Científico e Tecnológico", "CNPq", "Brasil", "agência pública nacional", "governo federal", "https://www.gov.br/cnpq/pt-br", "https://www.gov.br/cnpq/pt-br/chamadas/abertas-para-submissao", "html", "pt", "diária", "Portal gov.br com chamadas abertas e links para detalhes.",
     "capes", "Coordenação de Aperfeiçoamento de Pessoal de Nível Superior", "CAPES", "Brasil", "agência pública nacional", "governo federal", "https://www.gov.br/capes/pt-br", "https://www.gov.br/capes/pt-br/assuntos/editais-e-resultados-capes", "html", "pt", "diária", "Página de editais e resultados.",
     "finep", "Financiadora de Estudos e Projetos", "FINEP", "Brasil", "agência pública nacional", "governo federal", "https://www.finep.gov.br/", "https://www.finep.gov.br/o/c/chamadapublicas?sort=dataDePublicacao:desc&pageSize=250", "api_json", "pt", "diária", "API REST pública Liferay Headless Delivery. Filtros: publicoAlvo=ict, situacao=aberta.",
-    "fapesb", "Fundação de Amparo à Pesquisa do Estado da Bahia", "FAPESB", "Brasil", "fundação estadual de amparo", "fundação pública estadual", "https://www.fapesb.ba.gov.br/", "https://www.fapesb.ba.gov.br/category/edital/aberto/", "html", "pt", "diária", "Editais e chamadas da FAPESB.",
+    "fapesb", "Fundação de Amparo à Pesquisa do Estado da Bahia", "FAPESB", "Brasil", "fundação estadual de amparo", "fundação pública estadual", "https://www.ba.gov.br/fapesb/", "https://www.ba.gov.br/fapesb/editais/all/Abertos", "html", "pt", "diária", "Editais e chamadas da FAPESB (portal Drupal oficial).",
     "secti_bahia", "Secretaria de Ciência, Tecnologia e Inovação do Estado da Bahia", "SECTI-BA", "Brasil", "secretaria estadual de CT&I", "governo estadual", "https://www.ba.gov.br/secti/", "https://www.ba.gov.br/secti/", "html", "pt", "diária", "Portal oficial Drupal da SECTI Bahia: editais, chamamentos públicos de CT&I e Programa INOVATEC (exclui licitações/pregões administrativos).",
     "horizon_europe", "Horizon Europe", "HEU", "União Europeia", "programa multilateral", "união supranacional", "https://research-and-innovation.ec.europa.eu/", "https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA", "api_json", "en", "diária", "API REST pública EU F&T Portal. Busca HORIZON (CL1-CL5, EIC, MSCA, WIDERA) + pós-filtro frameworkProgramme=43108390.",
     "erc", "European Research Council", "ERC", "União Europeia", "agência internacional", "união supranacional", "https://erc.europa.eu/", "https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA&text=ERC", "api_json", "en", "diária", "API REST pública EU F&T Portal. Busca ERC + pós-filtro Horizon Europe (43108390) + ERC (43108406).",
@@ -324,7 +324,7 @@ source_catalog <- function() {
     "esa_solutions", "ESA Space Solutions - European Space Agency", "ESA Solutions", "Europa", "agência espacial internacional", "organização multilateral", "https://business.esa.int/", "https://business.esa.int/funding", "html", "en", "semanal", "Oportunidades de financiamento direto e chamadas abertas da Agência Espacial Europeia (ESA) para soluções comerciais, satélites, IoT e aplicações terrestres.",
     "nasa_sbir", "NASA Small Business Innovation Research / STTR", "NASA SBIR", "Estados Unidos", "agência espacial", "governo federal", "https://sbir.nasa.gov/", "https://sbir.nasa.gov/solicitations", "html", "en", "mensal", "Financiamento de P&D tecnológico da NASA em automação, robótica, sensores avançados, computação embarcada e aeroespacial.",
     "facepe", "Fundação de Amparo à Ciência e Tecnologia de Pernambuco", "FACEPE", "Brasil", "fundação estadual de amparo", "fundação pública estadual", "https://www.facepe.br/", "https://www.facepe.br/editais/", "html", "pt", "semanal", "Editais e chamadas de P&D e inovação da FACEPE, com forte aderência ao ecossistema de TI, automação, IoT e pólos tecnológicos do Nordeste.",
-    "funcap", "Fundação Cearense de Apoio ao Desenvolvimento Científico e Tecnológico", "FUNCAP", "Brasil", "fundação estadual de amparo", "fundação pública estadual", "https://www.funcap.ce.gov.br/", "https://www.funcap.ce.gov.br/editais/", "html", "pt", "semanal", "Editais FUNCAP. A página principal pode falhar na validação TLS (estado da fonte, sem bypass); alternativa oficial: https://montenegro.funcap.ce.gov.br/sugba/editais/index_montenegro.php.",
+    "funcap", "Fundação Cearense de Apoio ao Desenvolvimento Científico e Tecnológico", "FUNCAP", "Brasil", "fundação estadual de amparo", "fundação pública estadual", "https://www.ce.gov.br/funcap/", "https://montenegro.funcap.ce.gov.br/sugba/editais-site-wordpress", "html", "pt", "semanal", "Editais FUNCAP via Plataforma Montenegro (endpoint WordPress oficial).",
     "fapeal", "Fundação de Amparo à Pesquisa do Estado de Alagoas", "FAPEAL", "Brasil", "fundação estadual de amparo", "fundação pública estadual", "https://fapeal.br/", "https://fapeal.br/editais/", "html", "pt", "mensal", "Editais de pesquisa e desenvolvimento tecnológico da FAPEAL para pesquisadores e ICTs regionais.",
     "fapema", "Fundação de Amparo à Pesquisa e ao Desenvolvimento Científico e Tecnológico do Maranhão", "FAPEMA", "Brasil", "fundação estadual de amparo", "fundação pública estadual", "https://www.fapema.br/", "https://www.fapema.br/editais/", "html", "pt", "mensal", "Chamadas e editais da FAPEMA para ciência, tecnologia e inovação no Maranhão e integração Nordeste.",
     "transferegov", "Portal Transferegov.br - Convênios e Programas Federais", "Transferegov", "Brasil", "portal federal de convênios", "governo federal", "https://www.gov.br/transferegov/pt-br", "https://www.gov.br/transferegov/pt-br", "html", "pt", "diária", "Portal unificado de captação e repasse de recursos voluntários da União, descentralização de recursos (TEDs), emendas e programas governamentais para ICTs.",
@@ -1052,6 +1052,7 @@ read_table <- function(conn, table_name) DBI::dbReadTable(conn, table_name)
 # Registros legados sem avaliação (validacao_status NULL) permanecem visíveis (compatibilidade).
 read_app_data <- function(conn, only_validated = TRUE) {
   all_opps <- tibble::as_tibble(read_table(conn, "oportunidades")) |>
+    sanitize_utf8_df() |>
     dplyr::mutate(
       data_publicacao = parse_date_safe(data_publicacao),
       data_abertura = parse_date_safe(data_abertura),
@@ -1159,7 +1160,7 @@ upsert_opportunities <- function(conn, opportunities_df, clear_fields = NULL) {
     })
     for (nm in names(row)) {
       if (is.character(row[[nm]])) {
-        row[[nm]] <- enc2utf8(row[[nm]])
+        row[[nm]] <- sanitize_utf8_text(row[[nm]])
       }
       if (inherits(row[[nm]], "Date") || inherits(row[[nm]], "POSIXct") || inherits(row[[nm]], "POSIXt")) {
         row[[nm]] <- as.character(row[[nm]])
