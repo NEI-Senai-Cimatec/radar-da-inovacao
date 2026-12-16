@@ -4863,7 +4863,7 @@
       "checksum": "5f2ae8b55d3f7fb9ae15db7fc7b05cd0"
     },
     "app.R": {
-      "checksum": "531091ee49a0d5d0c4c865bab20cdac3"
+      "checksum": "9703afad10f63efe4792ecbff6a84559"
     },
     "CHANGELOG.md": {
       "checksum": "4934517da9ee66f4ad1760cb119947e7"
@@ -5076,7 +5076,7 @@
       "checksum": "f3c61e330fbc730143a5b6acad6d10c3"
     },
     "R/helpers_ai.R": {
-      "checksum": "0bdd2b1590d227549ac5ef9542c8f510"
+      "checksum": "0d6cdc8db01f09caec96a1c764ca1538"
     },
     "R/helpers_auth.R": {
       "checksum": "c7db86cff84c2d92ed762b2918539706"
@@ -5088,7 +5088,7 @@
       "checksum": "8dd019a8e5c7eb31866db53748cfbaaf"
     },
     "R/helpers_db.R": {
-      "checksum": "6413b63b56ec6b68745701f423ed171b"
+      "checksum": "9cf1fe5a43b52e55f1bc52b53cdcaa2b"
     },
     "R/helpers_docx.R": {
       "checksum": "bdf393f0b1a22e1831170f54556d9b9f"
@@ -5106,7 +5106,7 @@
       "checksum": "64994be6d60790ba806ef4d3145c99d5"
     },
     "R/helpers_reports.R": {
-      "checksum": "d986d9364998aec879914b9683ca9777"
+      "checksum": "2d0189eb4c7cc01ed22020a7df51015a"
     },
     "R/helpers_sanitize.R": {
       "checksum": "a39501190faf1933e3e5b8400910472c"
@@ -5121,10 +5121,13 @@
       "checksum": "da0ed9088354f018261f25a2d93c1e31"
     },
     "R/helpers_status.R": {
-      "checksum": "e98b2ab4ec3b28575f346a5156269680"
+      "checksum": "fc33b9482c6a209bd72fd87aafe8c84c"
     },
     "R/helpers_text.R": {
       "checksum": "4729106e072c38619573dd987536aeb7"
+    },
+    "R/helpers_ui_v12.R": {
+      "checksum": "7cdd1d3257473e76110eba1b63c3a9d0"
     },
     "R/helpers_utils.R": {
       "checksum": "23bca798f0e859e06a3ad24be5f81315"
@@ -5441,11 +5444,47 @@
     "www/radar_inovacao_logo.png": {
       "checksum": "cc3640ebfd086a74e94320f79a4b9ef1"
     },
+    "www/radar_inovacao_logo.svg": {
+      "checksum": "7557ddb9a26f3b42d9befb12ec7dee3a"
+    },
+    "www/radar_ui.css": {
+      "checksum": "46c7b756c3508f92f3deeb25828f53af"
+    },
+    "www/radar_ui.js": {
+      "checksum": "0d7339ee1725aed81fc32d52fde74870"
+    },
     "www/senai_cimatec.jpg": {
       "checksum": "5134d2e95151c3e1ca2d55024154fe5f"
     },
     "www/styles.css": {
-      "checksum": "1689d9493c1e3def5f7c981480ba63cd"
+      "checksum": "d1a280ab93485204e4b45c034cfb74cd"
+    },
+    "www/unit_logos/aeroespacial.webp": {
+      "checksum": "70e0fc8cba33775e3f53989b52024d8b"
+    },
+    "www/unit_logos/cimatec.webp": {
+      "checksum": "65953215b47d14f557ddeea4278878b5"
+    },
+    "www/unit_logos/digital.webp": {
+      "checksum": "5198c5f199a14de0535852f6772e2024"
+    },
+    "www/unit_logos/mar.webp": {
+      "checksum": "b7b4ea3db50321e0e88c9f52a03fb501"
+    },
+    "www/unit_logos/park.webp": {
+      "checksum": "fea509301fef3269be639a5b26edb0e2"
+    },
+    "www/unit_logos/senai_cimatec.webp": {
+      "checksum": "65953215b47d14f557ddeea4278878b5"
+    },
+    "www/unit_logos/sertao.webp": {
+      "checksum": "819cb68df1b4e21a4c5751ba2fff0c1e"
+    },
+    "www/unit_logos/startups.webp": {
+      "checksum": "f3f6fa8335d4384ed0991f49fe088bd7"
+    },
+    "www/unit_logos/universidade.webp": {
+      "checksum": "e0fd10dab45500c980b5dd2bb546e748"
     }
   },
   "users": null

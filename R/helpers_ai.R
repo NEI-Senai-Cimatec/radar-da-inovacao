@@ -2274,8 +2274,13 @@ ensure_nucleus_levels <- function(df) {
     redo <- is.na(lv_v) | !nzchar(lv_v) | grepl(ADHERENCE_HEURISTIC_PATTERN, js_v %||% "")
     redo[is.na(redo)] <- TRUE
     for (i in which(redo)) {
-      r <- evs[[n]]$fn(titulo = df$titulo[[i]], descricao = df$descricao_resumida[[i]] %||% "",
-                       entidade = df$entidade[[i]] %||% "", use_ai = FALSE)
+      r <- evs[[n]]$fn(
+        titulo = df$titulo[[i]],
+        descricao = df$descricao_resumida[[i]] %||% "",
+        texto_bruto = if ("texto_bruto" %in% names(df)) df$texto_bruto[[i]] %||% "" else "",
+        entidade = df$entidade[[i]] %||% "",
+        use_ai = FALSE
+      )
       lv_v[[i]] <- r[[paste0("aderencia_", n, "_nivel")]] %||% "Baixa"
       js_v[[i]] <- r[[paste0("aderencia_", n, "_justificativa")]] %||% ""
       sc_v[[i]] <- r[[paste0("aderencia_", n, "_score")]] %||% NA_real_

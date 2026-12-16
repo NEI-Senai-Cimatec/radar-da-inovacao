@@ -334,3 +334,212 @@ date_sort_key_ymd <- function(x) {
   }
   out
 }
+
+# ─── Regras Únicas de Classificação (Padrão v12 / Descritivo) ─────────────────
+# Fonte única da verdade para Visão Geral, Oportunidades, Unidades, Financiadores,
+# Boletins e Exportações.
+
+format_br_number <- function(x, digits = 0L) {
+  val <- suppressWarnings(as.numeric(x))
+  if (length(val) == 0L) return(character())
+  out <- rep("Não informado", length(val))
+  ok <- !is.na(val) & is.finite(val)
+  if (any(ok)) {
+    out[ok] <- formatC(val[ok], format = "f", digits = digits, big.mark = ".", decimal.mark = ",")
+  }
+  out
+}
+
+format_date_ddmmyyyy <- function(x) {
+  d <- parse_date_safe(x)
+  out <- rep("Não informado", length(d))
+  ok <- !is.na(d)
+  if (any(ok)) out[ok] <- format(d[ok], "%d/%m/%Y")
+  out
+}
+
+format_valor_display <- function(valor = NA_real_, valor_texto = NA_character_, moeda = "BRL") {
+  n <- max(length(valor), length(valor_texto), length(moeda), 1L)
+  v <- .recycle(suppressWarnings(as.numeric(valor)), n)
+  vt <- .recycle(trimws(as.character(valor_texto %||% "")), n)
+  m <- .recycle(toupper(trimws(as.character(moeda %||% "BRL"))), n)
+  out <- rep("Não informado", n)
+  has_txt <- !is.na(vt) & nzchar(vt) & !(tolower(vt) %in% c("na", "nao informado", "não informado", "-"))
+  out[has_txt] <- vt[has_txt]
+  has_num <- !has_txt & !is.na(v) & is.finite(v) & v > 0
+  if (any(has_num)) {
+    sym <- ifelse(m[has_num] == "USD", "US$ ", ifelse(m[has_num] == "EUR", "€ ", "R$ "))
+    out[has_num] <- paste0(sym, format_br_number(v[has_num], digits = 2L))
+  }
+  out
+}
+
+deadline_days_remaining <- function(data_limite, today = NULL) {
+  ref <- if (is.null(today)) status_today() else as.Date(today)
+  d <- parse_date_safe(data_limite)
+  if (length(d) == 0L) return(integer())
+  out <- rep(NA_integer_, length(d))
+  ok <- !is.na(d)
+  if (any(ok)) out[ok] <- as.integer(d[ok] - ref)
+  out
+}
+
+deadline_band_vec <- function(data_limite, derived_status = NULL, today = NULL) {
+  dias <- deadline_days_remaining(data_limite, today = today)
+  n <- length(dias)
+  out <- rep("x", n)
+  open_ok <- if (is.null(derived_status)) rep(TRUE, n) else tolower(as.character(derived_status)) %in% c("aberto", "encerrando")
+  ok <- open_ok & !is.na(dias) & dias >= 0L
+  out[ok & dias < 15L] <- "u"
+  out[ok & dias >= 15L & dias <= 45L] <- "m"
+  out[ok & dias > 45L] <- "l"
+  out
+}
+
+deadline_light_html <- function(data_limite, derived_status = NULL, today = NULL) {
+  dias <- deadline_days_remaining(data_limite, today = today)
+  band <- deadline_band_vec(data_limite, derived_status = derived_status, today = today)
+  vapply(seq_along(band), function(i) {
+    b <- band[[i]]
+    d <- dias[[i]]
+    if (b == "u") "<span class=\"lz lzo\" title=\"Vence em menos de 15 dias\"></span>"
+    else if (b == "m") "<span class=\"lz lzb\" title=\"Vence entre 15 e 45 dias\"></span>"
+    else if (b == "l") "<span class=\"lz lzg\" title=\"Vence em mais de 45 dias\"></span>"
+    else {
+      ttl <- if (is.na(d)) "Sem data" else "Encerrado"
+      sprintf("<span class=\"lz lzx\" title=\"%s\"></span>", ttl)
+    }
+  }, character(1))
+}
+
+v12_adherence_level <- function(score = NA_real_, stored_level = NA_character_) {
+  n <- max(length(score), length(stored_level), 1L)
+  sc <- .recycle(suppressWarnings(as.numeric(score)), n)
+  lv <- .recycle(trimws(as.character(stored_level %||% "")), n)
+  out <- rep("Não calculada", n)
+  has_sc <- !is.na(sc) & is.finite(sc)
+  out[has_sc & sc >= 75] <- "Muito alta"
+  out[has_sc & sc >= 55 & sc < 75] <- "Alta"
+  out[has_sc & sc >= 30 & sc < 55] <- "Média"
+  out[has_sc & sc < 30] <- "Baixa"
+  no_sc <- !has_sc & !is.na(lv) & nzchar(lv)
+  if (any(no_sc)) {
+    lvn <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", lv[no_sc]))
+    mapped <- ifelse(grepl("muito", lvn), "Muito alta",
+      ifelse(grepl("^alt", lvn), "Alta",
+      ifelse(grepl("^med", lvn), "Média",
+      ifelse(grepl("^baix", lvn), "Baixa", "Não calculada"))))
+    out[no_sc] <- mapped
+  }
+  out
+}
+
+standardize_funder_name <- function(entidade, fonte_oficial = "", titulo = "") {
+  n <- max(length(entidade), length(fonte_oficial), length(titulo), 1L)
+  ent <- .recycle(trimws(as.character(entidade %||% "")), n)
+  fid <- .recycle(tolower(trimws(as.character(fonte_oficial %||% ""))), n)
+  tit <- .recycle(tolower(trimws(as.character(titulo %||% ""))), n)
+  ent_l <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", ent))
+  out <- ent
+  out[fid == "cnpq" | grepl("\\bcnpq\\b|conselho nacional de desenvolvimento", ent_l)] <- "CNPq"
+  out[fid == "capes" | grepl("\\bcapes\\b|coordenacao de aperfeicoamento", ent_l)] <- "CAPES"
+  out[fid == "codevasf" | grepl("codevasf", ent_l)] <- "Codevasf"
+  out[grepl("^doe_", fid) | grepl("department of energy|\\bdoe\\b", ent_l)] <- "DOE (EUA)"
+  out[fid == "embrapii" | grepl("embrapii", ent_l)] <- "Embrapii"
+  out[fid == "faperj" | grepl("faperj", ent_l)] <- "FAPERJ"
+  out[fid == "fapesb" | grepl("fapesb", ent_l)] <- "FAPESB"
+  out[fid == "fapesp" | grepl("fapesp", ent_l)] <- "FAPESP"
+  out[fid == "fapemig" | grepl("fapemig", ent_l)] <- "FAPEMIG"
+  out[fid == "fapesc" | grepl("fapesc", ent_l)] <- "FAPESC"
+  out[fid == "fapema" | grepl("fapema", ent_l)] <- "FAPEMA"
+  out[fid == "fapeal" | grepl("fapeal", ent_l)] <- "FAPEAL"
+  out[fid == "facepe" | grepl("facepe", ent_l)] <- "FACEPE"
+  out[fid == "funcap" | grepl("funcap", ent_l)] <- "FUNCAP"
+  out[fid %in% c("finep", "finep_aero") | grepl("\\bfinep\\b", ent_l)] <- "Finep"
+  out[fid == "nasa_sbir" | grepl("\\bnasa\\b", ent_l)] <- "NASA (EUA)"
+  out[grepl("office of naval research|\\bonr\\b", paste(ent_l, tit))] <- "ONR (EUA)"
+  out[fid == "sigitec" | grepl("petrobras|sigitec", ent_l)] <- "Petrobras"
+  out[fid == "undp" | grepl("\\bpnud\\b|\\bundp\\b|united nations development", ent_l)] <- "PNUD"
+  out[fid == "sebrae" | grepl("sebrae", ent_l)] <- "Sebrae e SENAI"
+  out[fid == "secti_bahia" | grepl("secti", ent_l)] <- "SECTI-BA"
+  out[fid %in% c("nsf_international", "nsf_qise", "nsf_cise", "nsf_nqni") | grepl("\\bnsf\\b|national science foundation", ent_l)] <- "NSF (EUA)"
+  out[fid == "darpa_quantum_benchmarking" | grepl("\\bdarpa\\b", ent_l)] <- "DARPA (EUA)"
+  out[fid == "neh" | grepl("national endowment for the humanities|\\bneh\\b", ent_l)] <- "NEH (EUA)"
+  out[fid %in% c("horizon_europe", "quantum") | grepl("horizon|european commission", ent_l)] <- "Horizon Europe"
+  out[fid == "erc" | grepl("european research council", ent_l)] <- "ERC (UE)"
+  out[fid == "esa_solutions" | grepl("esa space|european space agency", ent_l)] <- "ESA (UE)"
+  out[fid == "daad" | grepl("daad", ent_l)] <- "DAAD Brasil"
+  out[fid == "humboldt" | grepl("humboldt", ent_l)] <- "Humboldt (Alemanha)"
+  out[fid == "bndes" | grepl("\\bbndes\\b", ent_l)] <- "BNDES"
+  out[fid %in% c("bnb_fundeci", "bnb_hubine") | grepl("banco do nordeste|\\bbnb\\b|fundeci", ent_l)] <- "BNB"
+  out[fid == "fab_dcta" | grepl("dcta|fab|comando da aeronautica", ent_l)] <- "DCTA/FAB"
+  out[fid == "aeb" | grepl("agencia espacial brasileira|\\baeb\\b", ent_l)] <- "AEB"
+  out[fid == "embrapa" | grepl("embrapa", ent_l)] <- "Embrapa"
+  out[fid == "sudene" | grepl("sudene", ent_l)] <- "SUDENE"
+  out[fid == "softex" | grepl("softex", ent_l)] <- "Softex"
+  out[fid == "grants_gov" & out == ent & !grepl("office of naval research", tit)] <- "Grants.gov (EUA)"
+  out[!nzchar(out) | is.na(out)] <- "Não informado"
+  out
+}
+
+classify_abrangencia_nivel <- function(pais_origem, localidade = "", titulo = "", entidade = "") {
+  n <- max(length(pais_origem), length(localidade), length(titulo), length(entidade), 1L)
+  p <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", trimws(as.character(.recycle(pais_origem %||% "", n)))))
+  loc <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", trimws(as.character(.recycle(localidade %||% "", n)))))
+  tit <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", trimws(as.character(.recycle(titulo %||% "", n)))))
+  ent <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", trimws(as.character(.recycle(entidade %||% "", n)))))
+  comb <- paste(p, loc, tit, ent)
+  is_ba <- grepl("\\bfapesb\\b|\\bsecti[- ]?ba\\b|\\bbahia\\b|\\bsalvador\\b", comb)
+  is_br <- is_ba | grepl("brasil|brazil", p) | ent %in% c("cnpq", "capes", "finep", "embrapii", "codevasf", "petrobras", "sebrae e senai", "faperj", "fapesp", "fapemig", "fapesc", "fapema", "fapeal", "facepe", "funcap", "bndes", "bnb", "aeb", "dcta/fab", "embrapa", "sudene", "softex")
+  ifelse(is_ba, "Bahia", ifelse(is_br, "Brasil", "Internacional"))
+}
+
+detect_contratacao_servico <- function(titulo = "", tipo_oportunidade = "", entidade = "", fonte_oficial = "") {
+  n <- max(length(titulo), length(tipo_oportunidade), length(entidade), length(fonte_oficial), 1L)
+  tit <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", as.character(.recycle(titulo %||% "", n))))
+  tp <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", as.character(.recycle(tipo_oportunidade %||% "", n))))
+  ent <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", as.character(.recycle(entidade %||% "", n))))
+  fid <- tolower(as.character(.recycle(fonte_oficial %||% "", n)))
+  is_pnud <- fid == "undp" | grepl("\\bpnud\\b|\\bundp\\b", ent)
+  is_petro_op <- grepl("petrobras", ent) & grepl("^op\\d{3,4}\\b", tit)
+  has_svc_kw <- grepl("contratacao de (empresa|servico)|aquisicao de licenca|pregao|tomada de preco|cotacao eletr|rfp|request for proposal|procurement notice|consultoria individual|\\bic\\b.*avaliacao", tit)
+  (tp == "contratacao de servico") | is_pnud | is_petro_op | has_svc_kw
+}
+
+detect_restricao_elegibilidade <- function(titulo = "", entidade = "", elegibilidade = "", texto_bruto = "", tipo_oportunidade = "", fonte_oficial = "") {
+  n <- max(length(titulo), length(entidade), length(elegibilidade), length(tipo_oportunidade), length(fonte_oficial), 1L)
+  tit <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", as.character(.recycle(titulo %||% "", n))))
+  ent <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", as.character(.recycle(entidade %||% "", n))))
+  elg <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", as.character(.recycle(elegibilidade %||% "", n))))
+  tp <- tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", as.character(.recycle(tipo_oportunidade %||% "", n))))
+  fid <- tolower(as.character(.recycle(fonte_oficial %||% "", n)))
+
+  inel <- rep(FALSE, n)
+  motivo <- rep(NA_character_, n)
+
+  m_nasa_sbir <- (fid == "nasa_sbir" | grepl("\\bnasa\\b", ent)) & grepl("\\bsbir\\b|\\bsttr\\b", paste(tit, tp))
+  inel[m_nasa_sbir] <- TRUE
+  motivo[m_nasa_sbir] <- "Restrita a pequenas empresas dos EUA"
+
+  m_fip <- grepl("\\bfip\\b|selecao de gestor de fundo|gestor(es)? de fundo", paste(tit, tp)) | grepl("gestores de fundos registrados na cvm|administradores de carteiras registrados na cvm", elg)
+  inel[m_fip] <- TRUE
+  motivo[m_fip] <- "Destinada a gestores de fundos registrados na CVM"
+
+  list(elegivel = !inel, motivo = motivo)
+}
+
+classify_categoria_pesquisa <- function(tipo_contratacao_servico = FALSE, abrangencia_nivel = "Brasil", titulo = "", entidade = "") {
+  n <- max(length(tipo_contratacao_servico), length(abrangencia_nivel), length(titulo), 1L)
+  svc <- as.logical(.recycle(tipo_contratacao_servico, n))
+  abr <- as.character(.recycle(abrangencia_nivel, n))
+  tit <- tolower(as.character(.recycle(titulo %||% "", n)))
+  ifelse(
+    !is.na(svc) & svc,
+    "Contratação de serviço",
+    ifelse(
+      abr == "Internacional" | grepl("colabora[cç][aã]o internacional|coopera[cç][aã]o internacional|bilateral|international collaboration", tit),
+      "Colaboração internacional em projetos de pesquisa",
+      "Financiamento de atividades acadêmicas"
+    )
+  )
+}

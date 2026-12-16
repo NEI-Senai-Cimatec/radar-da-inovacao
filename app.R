@@ -185,6 +185,7 @@ safe_source("R/helpers_sanitize.R")
 safe_source("R/helpers_export.R")
 safe_source("R/helpers_auth.R")
 safe_source("R/helpers_reports.R")
+safe_source("R/helpers_ui_v12.R")
 safe_source("R/helpers_report.R")
 safe_source("R/helpers_auto_scheduler.R")
 safe_source("R/helpers_docx.R")
@@ -236,526 +237,604 @@ if (identical(Sys.getenv("RUN_STARTUP_TESTS"), "true") && requireNamespace("test
   })
 }
 
-build_sidebar <- function() {
+build_v12_sidebar <- function() {
   curr_year <- as.integer(format(Sys.Date(), "%Y"))
   max_year <- max(2027L, curr_year + 1L)
   year_vals <- as.character(seq(2020L, max_year))
-  year_choices <- c("Todos" = "todos", stats::setNames(year_vals, year_vals))
+  year_choices <- c("Ano" = "todos", stats::setNames(year_vals, year_vals))
   month_choices <- c(
-    "Todos os meses" = "todos",
+    "Mês" = "todos",
     "Janeiro" = "1", "Fevereiro" = "2", "Março" = "3", "Abril" = "4",
     "Maio" = "5", "Junho" = "6", "Julho" = "7", "Agosto" = "8",
     "Setembro" = "9", "Outubro" = "10", "Novembro" = "11", "Dezembro" = "12"
   )
+  eco_choices <- c("Todo o ecossistema" = "", stats::setNames(ECO_ORDER, vapply(ECO_ORDER, unit_display_name, character(1))))
+  cat_pesq_choices <- c(
+    "Todas" = "",
+    "Financiamento de atividades acadêmicas",
+    "Colaboração internacional em projetos de pesquisa",
+    "Contratação de serviço"
+  )
 
-  bslib::sidebar(
-    title = tags$div(
-      style = "display: flex; align-items: center; gap: 8px; font-weight: 700; color: #004691;",
-      tags$i(class = "fa fa-filter"), "Filtros"
+  tags$aside(
+    class = "side",
+    tags$div(
+      class = "sh",
+      tags$h4(tags$i(class = "fa-solid fa-sliders"), "Filtros"),
+      tags$button(type = "button", class = "cl", id = "colF", title = "Recolher filtros", "\u2039")
     ),
-    open = "desktop",
-    width = 320,
-    selectizeInput(
-      "filter_campus",
-      label = tags$span(tags$i(class = "fa fa-map-marked-alt"), " Ecossistema SENAI CIMATEC"),
-      choices = c(
-        "🚀 Aeroespacial" = "Aeroespacial",
-        "🌾 Sertão" = "Sertão",
-        "🌊 Mar" = "Mar",
-        "💻 Digital" = "Digital",
-        "<img src='logos/logo.png' height='14px' style='vertical-align: middle; margin-right: 4px;'> Sede e Park" = "Sede e Park",
-        "💡 Startups" = "Startups",
-        "🎓 Universidade" = "Universidade"
-      ),
-      multiple = TRUE,
-      options = list(
-        placeholder = "Todo o ecossistema",
-        render = I("{
-          option: function(item, escape) {
-            return '<div>' + item.label + '</div>';
-          },
-          item: function(item, escape) {
-            return '<div>' + item.label + '</div>';
-          }
-        }")
-      )
-    ),
-    selectizeInput(
-      "filter_funder",
-      label = tags$span(tags$i(class = "fa fa-university"), " Instituição financiadora"),
-      choices = NULL,
-      multiple = TRUE,
-      options = list(placeholder = "Todas as instituições")
-    ),
-    selectizeInput(
+    tags$label(`for` = "filter_campus", "Ecossistema SENAI CIMATEC"),
+    selectInput("filter_campus", NULL, choices = eco_choices, selected = "", selectize = FALSE),
+    tags$label(`for` = "filter_funder", "Instituição financiadora"),
+    selectInput("filter_funder", NULL, choices = c("Todas as instituições" = ""), selected = "", selectize = FALSE),
+    tags$label(`for` = "filter_status", "Situação da oportunidade"),
+    selectInput(
       "filter_status",
-      label = tags$span(tags$i(class = "fa fa-info-circle"), " Situação da oportunidade"),
+      NULL,
       choices = c(
-        "Abertos" = "aberto",
-        "Em breve" = "em_breve",
-        "Desconhecidos" = "desconhecido",
-        "Encerrados" = "encerrado"
+        "Todas as situações" = "",
+        "Aberto" = "aberto",
+        "Encerrado" = "encerrado",
+        "Desconhecido" = "desconhecido"
       ),
-      multiple = TRUE,
-      options = list(placeholder = "Todas as situações")
+      selected = "aberto",
+      selectize = FALSE
     ),
-    selectizeInput(
-      "filter_type",
-      label = tags$span(tags$i(class = "fa fa-tags"), " Categoria da oportunidade"),
-      choices = NULL,
-      multiple = TRUE,
-      options = list(placeholder = "Todas as categorias")
+    tags$label(`for` = "filter_type", "Categoria da oportunidade"),
+    selectInput("filter_type", NULL, choices = c("Todas as categorias" = ""), selected = "", selectize = FALSE),
+    tags$label(
+      `for` = "filter_cat_pesq",
+      "Categoria de pesquisa ",
+      actionLink("v12_goto_cat_tip", "i", class = "help hs", title = "Ver ou criar categorias em Administração · Categorias", `data-t` = "Ver ou criar categorias em Administração · Categorias")
+    ),
+    selectInput("filter_cat_pesq", NULL, choices = cat_pesq_choices, selected = "", selectize = FALSE),
+    tags$label("Período"),
+    tags$div(
+      class = "two",
+      selectInput("filter_period_month", NULL, choices = month_choices, selected = "todos", selectize = FALSE),
+      selectInput("filter_period_year", NULL, choices = year_choices, selected = "todos", selectize = FALSE)
     ),
     tags$div(
-      class = "sidebar-period-group",
-      tags$label(
-        class = "control-label",
-        tags$span(tags$i(class = "fa fa-calendar-alt"), " Período (Data-limite)")
-      ),
-      tags$div(
-        style = "display: grid; grid-template-columns: 1.65fr 1fr; gap: 0.45rem;",
-        selectInput("filter_period_month", label = NULL, choices = month_choices, selected = "todos", selectize = FALSE),
-        selectInput("filter_period_year", label = NULL, choices = year_choices, selected = "todos", selectize = FALSE)
-      )
-    ),
-    tags$hr(style = "margin: 1rem 0; border-color: #cbd5e1;"),
-    actionButton(
-      "btn_clear_filters",
-      "Limpar Filtros",
-      class = "btn-outline-secondary w-100",
-      icon = icon("redo")
+      class = "btns",
+      actionButton("btn_clear_filters", "Limpar filtros", class = "b", icon = icon("rotate-left"))
     )
   )
 }
 
-ui <- bslib::page_sidebar(
-  fillable = FALSE,
-  window_title = "RADAR DA INOVAÇÃO — SENAI CIMATEC",
-  title = tags$div(
-    class = "app-header",
-    tags$div(
-      style = "display: flex; align-items: center; gap: 1.5rem;",
-      tags$div(
-        class = "logo-container",
-        tags$img(src = "senai_cimatec.jpg", height = "36px", alt = "SENAI CIMATEC")
-      ),
-      tags$div(
-        class = "app-title-main",
-        h2("RADAR DA INOVAÇÃO"),
-        p("Plataforma de Inteligência em Fomento à Ciência, Tecnologia, Inovação e Negócios do Ecossistema SENAI CIMATEC")
+build_v12_sub_op_buttons <- function() {
+  unit_btns <- lapply(ECO_ORDER, function(u) {
+    tone <- UNIT_META[[u]]$tone
+    tags$button(
+      type = "button",
+      `data-v12-sub` = paste0("c:", u),
+      `data-v12-parent` = "op",
+      `data-v12-unit` = u,
+      style = sprintf("--tone:%s;--tone-bg:%s1f", tone, tone),
+      tags$span(class = "tn"),
+      HTML(unit_icon_html(u)),
+      unit_display_name(u, for_subtab = TRUE)
+    )
+  })
+  c(
+    list(
+      tags$button(
+        type = "button",
+        class = "on",
+        `data-v12-sub` = "op",
+        `data-v12-parent` = "op",
+        tags$i(class = "fa-solid fa-layer-group", style = "color:#0b2a5b"),
+        "Todas"
       )
     ),
-    uiOutput("header_status")
-  ),
-  theme = bslib::bs_theme(version = 5, bootswatch = "flatly", primary = "#004691", secondary = "#0f172a"),
-  sidebar = build_sidebar(),
+    unit_btns
+  )
+}
+
+ui <- bslib::page_fluid(
+  title = "RADAR DA INOVAÇÃO · Plataforma piloto de prospecção de oportunidades de financiamento de atividades acadêmicas e de colaboração internacional em projetos de pesquisa para o ecossistema SENAI CIMATEC.",
+  theme = bslib::bs_theme(version = 5, bootswatch = "flatly", primary = "#0047B6", secondary = "#0b2a5b"),
+  padding = 0,
   tags$head(
     tags$meta(charset = "utf-8"),
     tags$meta(name = "viewport", content = "width=device-width, initial-scale=1.0"),
     tags$meta(`http-equiv` = "Cache-Control", content = "no-cache, no-store, must-revalidate"),
     tags$meta(`http-equiv` = "Pragma", content = "no-cache"),
     tags$meta(`http-equiv` = "Expires", content = "0"),
+    tags$link(rel = "preconnect", href = "https://fonts.googleapis.com"),
+    tags$link(rel = "preconnect", href = "https://fonts.gstatic.com", crossorigin = NA),
+    tags$link(rel = "stylesheet", href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap"),
     tags$link(rel = "stylesheet", href = "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"),
     tags$link(rel = "stylesheet", type = "text/css", href = paste0("styles.css?v=", as.integer(Sys.time()))),
-    tags$script(src = paste0("auth.js?v=", as.integer(Sys.time())))
+    tags$link(rel = "stylesheet", type = "text/css", href = paste0("radar_ui.css?v=", as.integer(Sys.time()))),
+    tags$script(src = paste0("auth.js?v=", as.integer(Sys.time()))),
+    tags$script(src = paste0("radar_ui.js?v=", as.integer(Sys.time())))
   ),
 
   render_login_overlay(),
 
-  bslib::card(
-    class = "search-card",
-    bslib::layout_columns(
-      col_widths = c(8, 4),
-      textInput(
-        "search_query",
-        label = tags$span(
-          "Buscar oportunidades ",
-          tags$span(
-            style = "cursor: pointer; color: #004691; margin-left: 4px;",
-            onclick = "Shiny.setInputValue('click_search_help', Math.random(), {priority: 'event'})",
-            tags$i(class = "fa fa-question-circle")
-          )
-        ),
-        value = "",
-        placeholder = "Ex.: (aeroespacial OR satélite) OR (hidrogênio verde OR bolsa de pesquisa OR doutorado)"
-      ),
-      selectInput("region_filter", "Abrangência geográfica", choices = REGION_CHOICES, selected = "Todas")
-    ),
-    tags$div(
-      class = "search-actions",
-      actionButton("btn_search", "Buscar", class = "btn-primary", icon = icon("search")),
-      actionButton("btn_clear_search", "Limpar busca", class = "btn-outline-secondary", icon = icon("eraser")),
-      actionButton("btn_advanced", "Filtros avançados", class = "btn-outline-primary", icon = icon("sliders-h")),
-      actionButton("btn_save_search", "Salvar busca", class = "btn-outline-secondary", icon = icon("bookmark"))
-    )
-  ),
+  tags$div(
+    id = "app_shell_root",
+    class = "is-vg",
 
-  bslib::layout_column_wrap(
-    width = 1 / 4,
-    bslib::value_box(
-      title = "Oportunidades mapeadas",
-      value = textOutput("total_editais"),
-      showcase = tags$i(class = "fa fa-folder-open", style = "font-size: 1.5rem; color: #004691; opacity: 0.75;"),
-      class = "kpi-card-modern"
-    ),
-    bslib::value_box(
-      title = "Fontes monitoradas",
-      value = textOutput("total_fontes"),
-      showcase = tags$i(class = "fa fa-building-columns", style = "font-size: 1.5rem; color: #004691; opacity: 0.75;"),
-      class = "kpi-card-modern"
-    ),
-    bslib::value_box(
-      title = "Prazos próximos (14 dias)",
-      value = textOutput("total_urgentes"),
-      showcase = tags$i(class = "fa fa-clock", style = "font-size: 1.5rem; color: #d97706; opacity: 0.85;"),
-      class = "kpi-card-modern kpi-card-urgent"
-    ),
-    bslib::value_box(
-      title = "Última atualização",
-      value = textOutput("ultima_coleta"),
-      showcase = tags$i(class = "fa fa-arrows-rotate", style = "font-size: 1.5rem; color: #004691; opacity: 0.75;"),
-      class = "kpi-card-modern"
-    )
-  ),
-
-  bslib::navset_card_tab(
-    id = "main_tabs",
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-compass"), " Visão Geral"),
-      value = "visao_geral",
-      bslib::card(
-        class = "overview-banner",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;",
-          tags$div(
-            h3(style = "margin: 0; font-weight: 800; color: #ffffff; font-size: 1.25rem;",
-               "Visão Geral de Inteligência em Fomento"),
-            p(style = "margin: 4px 0 0 0; opacity: 0.9; font-size: 0.9rem;",
-              "Panorama consolidado de oportunidades abertas, distribuição pelos núcleos do Ecossistema SENAI CIMATEC e chamadas com prazo próximo.")
-          ),
-          actionButton("btn_goto_oportunidades", "Explorar todas as oportunidades", class = "btn btn-light btn-sm", icon = icon("arrow-right"))
-        )
-      ),
-      bslib::layout_columns(
-        col_widths = c(7, 5),
-        bslib::card(
-          tags$h6(style = "color: #004691; font-weight: 700; margin-bottom: 0.75rem;", "Distribuição pelo Ecossistema SENAI CIMATEC"),
-          plotlyOutput("overview_campus_plot", height = 270)
-        ),
-        bslib::card(
-          tags$h6(style = "color: #004691; font-weight: 700; margin-bottom: 0.75rem;", "Situação das Oportunidades Filtradas"),
-          plotlyOutput("overview_status_plot", height = 270)
-        )
-      ),
-      bslib::card(
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.75rem; flex-wrap: wrap;",
-          tags$h6(style = "margin: 0; color: #004691; font-weight: 700;",
-                  tags$i(class = "fa fa-bolt text-warning me-1"),
-                  "Destaques Prioritários (Prazos Próximos e Maior Aderência)"),
-          actionButton("btn_overview_open_report", "Gerar Relatório de Aderência", class = "btn-sm btn-outline-primary", icon = icon("file-lines"))
-        ),
-        uiOutput("overview_highlights_ui")
-      ),
-      bslib::card(
-        tags$h6(style = "color: #004691; font-weight: 700; margin-bottom: 0.75rem;",
-                tags$i(class = "fa fa-newspaper me-1"), "Boletins & Relatórios Institucionais"),
-        bslib::navset_card_pill(
-          id = "reports_subtabs",
-          bslib::nav_panel(
-            "📰 Boletim Semanal (Segunda-feira)",
-            bslib::card(
-              tags$div(
-                style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;",
-                tags$div(
-                  h5(style = "margin: 0; color: #004691; font-weight: 700;", "Boletim Semanal de Oportunidades (Últimos 7 dias)"),
-                  p(style = "margin: 2px 0 0 0; color: #64748b; font-size: 0.85rem;", "Editais e chamadas identificadas ou atualizadas desde a segunda-feira anterior.")
-                ),
-                tags$div(
-                  style = "display: flex; gap: 8px;",
-                  actionButton("btn_generate_weekly", "Atualizar Boletim", class = "btn-primary btn-sm", icon = icon("sync")),
-                  downloadButton("btn_dl_weekly_html", "Baixar HTML", class = "btn-outline-success btn-sm"),
-                  downloadButton("btn_dl_weekly_md", "Baixar Markdown", class = "btn-outline-secondary btn-sm")
-                )
-              ),
-              uiOutput("weekly_bulletin_preview_ui")
-            )
-          ),
-          bslib::nav_panel(
-            "📊 Revisão Mensal (Dia 1º do Mês)",
-            bslib::card(
-              tags$div(
-                style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;",
-                tags$div(
-                  h5(style = "margin: 0; color: #004691; font-weight: 700;", "Revisão Mensal de Oportunidades"),
-                  p(style = "margin: 2px 0 0 0; color: #64748b; font-size: 0.85rem;", "Balanço integral do mês-calendário anterior e destaques abertos no mês corrente.")
-                ),
-                tags$div(
-                  style = "display: flex; gap: 8px;",
-                  actionButton("btn_generate_monthly", "Atualizar Revisão Mensal", class = "btn-primary btn-sm", icon = icon("sync")),
-                  downloadButton("btn_dl_monthly_html", "Baixar HTML", class = "btn-outline-success btn-sm"),
-                  downloadButton("btn_dl_monthly_md", "Baixar Markdown", class = "btn-outline-secondary btn-sm")
-                )
-              ),
-              uiOutput("monthly_review_preview_ui")
-            )
-          )
-        )
-      )
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-list-check"), " Oportunidades"),
-      value = "oportunidades",
-      bslib::card(
-        tags$div(
-          class = "opportunities-toolbar",
-          tags$div(
-            style = "display: flex; align-items: center; gap: 10px;",
-            tags$strong(style = "font-size: 0.8rem; color: #475569; text-transform: uppercase;", "Exportar:"),
-            downloadButton("btn_export_xlsx", "XLSX", class = "btn-sm btn-outline-success", style = "font-size: 0.75rem;"),
-            downloadButton("btn_export_csv", "CSV", class = "btn-sm btn-outline-primary", style = "font-size: 0.75rem;"),
-            actionButton("btn_open_report_modal", "Gerar Relatório", class = "btn-sm btn-outline-info", icon = icon("file-lines"), style = "font-size: 0.75rem; font-weight: 600;")
-          ),
-          tags$div(
-            class = "opportunities-legend",
-            tags$span(class = "deadline-urgent-pill", tags$i(class = "fa fa-clock"), "Prazo próximo (≤ 14 dias)"),
-            tags$span("· Aderência: Baixa (<30%) · Média (30–54%) · Alta (≥55%)")
-          )
-        ),
-        shinycssloaders::withSpinner(DTOutput("results_table"), type = 6, color = "#004691")
-      )
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-anchor"), " CIMATEC Mar"),
-      value = "nucleo_naval",
-      bslib::card(
-        style = "background: linear-gradient(135deg, #004691 0%, #0f172a 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 15px;",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center;",
-          tags$div(
-            h3(style = "margin: 0; font-weight: 700; color: #ffffff;", "⚓ CIMATEC Mar"),
-            p(style = "margin: 5px 0 0 0; opacity: 0.9; font-size: 0.95rem;", "Monitoramento especializado de oportunidades de fomento para os 7 Eixos Estratégicos Marítimos.")
-          ),
-          tags$div(
-            style = "text-align: right;",
-            tags$span(class = "badge bg-success", style = "font-size: 0.9rem; padding: 6px 12px;", "Aderência Ativa")
-          )
-        )
-      ),
-      bslib::layout_columns(
-        col_widths = c(6, 6),
-        selectInput("naval_theme_filter", "Eixo Temático Naval/Offshore",
-                    choices = c("Todos os Eixos", "ROV / AUV / USV", "Engenharia Naval e Oceânica", "Energia Marítima & Offshore", "Portos & Logística Marítima", "Inteligência Artificial Marítima", "Defesa & Marinha do Brasil", "Infraestrutura de Ensaio"),
-                    selected = "Todos os Eixos"),
-        selectInput("naval_level_tab_filter", "Filtrar por Nível de Aderência",
-                    choices = c("Média ou superior", "Muito alta", "Alta", "Média", "Baixa", "Todos os Níveis"),
-                    selected = "Média ou superior")
-      ),
-      bslib::card(
-        tags$h5(style = "color: #004691; font-weight: 700; margin-bottom: 15px;", "Oportunidades do Setor Marítimo"),
-        shinycssloaders::withSpinner(DTOutput("naval_results_table"), type = 6, color = "#004691")
-      )
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-leaf"), " CIMATEC Sertão"),
-      value = "cimatec_sertao",
-      bslib::card(
-        style = "background: linear-gradient(135deg, #15803d 0%, #064e3b 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 15px;",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center;",
-          tags$div(
-            h3(style = "margin: 0; font-weight: 700; color: #ffffff;", "🌾 CIMATEC Sertão"),
-            p(style = "margin: 5px 0 0 0; opacity: 0.9; font-size: 0.95rem;", "Monitoramento especializado de oportunidades de fomento para Agro, Recursos Hídricos, Convivência com o Semiárido e Energias Renováveis.")
-          ),
-          tags$div(
-            style = "text-align: right;",
-            tags$span(class = "badge bg-success", style = "font-size: 0.9rem; padding: 6px 12px;", "Aderência Ativa")
-          )
-        )
-      ),
-      bslib::layout_columns(
-        col_widths = c(6, 6),
-        selectInput("sertao_theme_filter", "Eixo Temático Sertão & Agrotech",
-                    choices = c("Todos os Eixos", "Agricultura de Precisão & Agrotech", "Recursos Hídricos, Irrigação & Dessalinização", "Energias Renováveis no Semiárido", "Bioeconomia da Caatinga & Biotecnologia", "Pecuária Conectada & Sanidade Animal", "Convivência com o Semiárido & Clima", "Agroindústria & Cadeias Produtivas Regionais"),
-                    selected = "Todos os Eixos"),
-        selectInput("sertao_level_tab_filter", "Filtrar por Nível de Aderência",
-                    choices = c("Média ou superior", "Muito alta", "Alta", "Média", "Baixa", "Todos os Níveis"),
-                    selected = "Média ou superior")
-      ),
-      bslib::card(
-        tags$h5(style = "color: #15803d; font-weight: 700; margin-bottom: 15px;", "Oportunidades do Núcleo Sertão & Agro"),
-        shinycssloaders::withSpinner(DTOutput("sertao_results_table"), type = 6, color = "#15803d")
-      )
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-rocket"), " CIMATEC Aeroespacial"),
-      value = "cimatec_aeroespacial",
-      bslib::card(
-        style = "background: linear-gradient(135deg, #0284c7 0%, #0f172a 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 15px;",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center;",
-          tags$div(
-            h3(style = "margin: 0; font-weight: 700; color: #ffffff;", "🚀 CIMATEC Aeroespacial"),
-            p(style = "margin: 5px 0 0 0; opacity: 0.9; font-size: 0.95rem;", "Monitoramento especializado de oportunidades de fomento para VANTs/Drones, Tecnologias Espaciais, Satélites e Defesa Nacional.")
-          ),
-          tags$div(
-            style = "text-align: right;",
-            tags$span(class = "badge bg-success", style = "font-size: 0.9rem; padding: 6px 12px;", "Aderência Ativa")
-          )
-        )
-      ),
-      bslib::layout_columns(
-        col_widths = c(6, 6),
-        selectInput("aero_theme_filter", "Eixo Temático Aeroespacial & Defesa",
-                    choices = c("Todos os Eixos", "VANTs, Drones & Sistemas Não-Tripulados", "Satélites, Cargas Úteis & Aplicações Espaciais", "Propulsão Aeroespacial & Lançadores", "Aviônica, Sensores, Radares & Guerra Eletrônica", "eVTOL & Mobilidade Aérea Avançada", "Materiais Compostos & Estruturas Aeronáuticas", "Defesa Nacional & Forças Armadas"),
-                    selected = "Todos os Eixos"),
-        selectInput("aero_level_tab_filter", "Filtrar por Nível de Aderência",
-                    choices = c("Média ou superior", "Muito alta", "Alta", "Média", "Baixa", "Todos os Níveis"),
-                    selected = "Média ou superior")
-      ),
-      bslib::card(
-        tags$h5(style = "color: #0284c7; font-weight: 700; margin-bottom: 15px;", "Oportunidades do Núcleo Aeroespacial & Defesa"),
-        shinycssloaders::withSpinner(DTOutput("aero_results_table"), type = 6, color = "#0284c7")
-      )
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-laptop-code"), " CIMATEC Digital"),
-      value = "cimatec_digital",
-      bslib::card(
-        style = "background: linear-gradient(135deg, #4f46e5 0%, #1e1b4b 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 15px;",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center;",
-          tags$div(
-            h3(style = "margin: 0; font-weight: 700; color: #ffffff;", "💻 CIMATEC Digital"),
-            p(style = "margin: 5px 0 0 0; opacity: 0.9; font-size: 0.95rem;", "Monitoramento especializado de oportunidades de fomento para Inteligência Artificial, Cibersegurança, HPC, Quântica e Tecnologias Digitais.")
-          ),
-          tags$div(
-            style = "text-align: right;",
-            tags$span(class = "badge bg-success", style = "font-size: 0.9rem; padding: 6px 12px;", "Aderência Ativa")
-          )
-        )
-      ),
-      bslib::layout_columns(
-        col_widths = c(6, 6),
-        selectInput("digital_theme_filter", "Eixo Temático Digital & IA",
-                    choices = c("Todos os Eixos", "Inteligência Artificial & Machine Learning", "Cibersegurança & Defesa Cibernética", "Computação de Alto Desempenho (HPC)", "Tecnologias Quânticas & Sensores Quânticos", "Internet das Coisas (IoT) & Redes 5G/6G", "Gêmeos Digitais & Cidades Inteligentes", "Engenharia de Software Crítico & Dados"),
-                    selected = "Todos os Eixos"),
-        selectInput("digital_level_tab_filter", "Filtrar por Nível de Aderência",
-                    choices = c("Média ou superior", "Muito alta", "Alta", "Média", "Baixa", "Todos os Níveis"),
-                    selected = "Média ou superior")
-      ),
-      bslib::card(
-        tags$h5(style = "color: #4f46e5; font-weight: 700; margin-bottom: 15px;", "Oportunidades do Núcleo Digital & IA"),
-        shinycssloaders::withSpinner(DTOutput("digital_results_table"), type = 6, color = "#4f46e5")
-      )
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-industry"), " CIMATEC Park"),
-      value = "cimatec_park",
-      bslib::card(
-        style = "background: linear-gradient(135deg, #d97706 0%, #451a03 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 15px;",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center;",
-          tags$div(
-            h3(style = "margin: 0; font-weight: 700; color: #ffffff;", "🏭 CIMATEC Park"),
-            p(style = "margin: 5px 0 0 0; opacity: 0.9; font-size: 0.95rem;", "Monitoramento especializado de oportunidades de fomento para Manufatura Avançada, Materiais, Eletromobilidade, Química e Indústria 4.0.")
-          ),
-          tags$div(
-            style = "text-align: right;",
-            tags$span(class = "badge bg-success", style = "font-size: 0.9rem; padding: 6px 12px;", "Aderência Ativa")
-          )
-        )
-      ),
-      bslib::layout_columns(
-        col_widths = c(6, 6),
-        selectInput("park_theme_filter", "Eixo Temático Manufatura & Park",
-                    choices = c("Todos os Eixos", "Manufatura Avançada & Robótica Industrial", "Materiais Avançados & Nanotecnologia", "Eletromobilidade, Baterias & Automotivo", "Química Verde, Petroquímica & Biocombustíveis", "Saúde 4.0 & Dispositivos Médicos", "Mineração Sustentável & Metalurgia", "Eficiência Energética Industrial"),
-                    selected = "Todos os Eixos"),
-        selectInput("park_level_tab_filter", "Filtrar por Nível de Aderência",
-                    choices = c("Média ou superior", "Muito alta", "Alta", "Média", "Baixa", "Todos os Níveis"),
-                    selected = "Média ou superior")
-      ),
-      bslib::card(
-        tags$h5(style = "color: #d97706; font-weight: 700; margin-bottom: 15px;", "Oportunidades do Núcleo Park & Manufatura"),
-        shinycssloaders::withSpinner(DTOutput("park_results_table"), type = 6, color = "#d97706")
-      )
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-lightbulb"), " Startups"),
-      value = "cimatec_startups",
-      bslib::card(
-        style = "background: linear-gradient(135deg, #7c3aed 0%, #3b0764 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 15px;",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center;",
-          tags$div(
-            h3(style = "margin: 0; font-weight: 700; color: #ffffff;", "💡 Startups"),
-            p(style = "margin: 5px 0 0 0; opacity: 0.9; font-size: 0.95rem;", "Monitoramento especializado de oportunidades de fomento para Startups, Deep Techs, MPEs, Inovação Aberta e Venture Capital.")
-          ),
-          tags$div(
-            style = "text-align: right;",
-            tags$span(class = "badge bg-success", style = "font-size: 0.9rem; padding: 6px 12px;", "Aderência Ativa")
-          )
-        )
-      ),
-      bslib::layout_columns(
-        col_widths = c(6, 6),
-        selectInput("startups_theme_filter", "Eixo Temático Startups & Inovação Aberta",
-                    choices = c("Todos os Eixos", "Startups de Base Tecnológica & Deep Techs", "Aceleração, Incubação & Escalonamento", "Inovação Aberta & Desafios Corporativos", "Venture Capital & Investimento Anjo", "MPEs Inovadoras & Spin-offs", "Prototipagem Ágil & Validação de Mercado (PoC/MVP)", "Internacionalização de Startups"),
-                    selected = "Todos os Eixos"),
-        selectInput("startups_level_tab_filter", "Filtrar por Nível de Aderência",
-                    choices = c("Média ou superior", "Muito alta", "Alta", "Média", "Baixa", "Todos os Níveis"),
-                    selected = "Média ou superior")
-      ),
-      bslib::card(
-        tags$h5(style = "color: #7c3aed; font-weight: 700; margin-bottom: 15px;", "Oportunidades para Startups"),
-        shinycssloaders::withSpinner(DTOutput("startups_results_table"), type = 6, color = "#7c3aed")
-      )
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-chart-pie"), " Financiadores"),
-      value = "por_financiador",
-      bslib::layout_columns(
-        col_widths = c(7, 5),
-        bslib::card(plotlyOutput("funders_plot", height = 360)),
-        bslib::card(
-          selectInput("selected_funder", "Instituição financiadora", choices = NULL),
-          uiOutput("funder_profile")
-        )
-      ),
-      DTOutput("funders_table")
-    ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-search"), " Buscas Salvas"),
-      value = "buscas_salvas",
+    # Cabeçalho único fixo
+    tags$header(
+      class = "top",
       tags$div(
-        style = "min-height: 480px; padding: 0.75rem 0; clear: both;",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;",
-          tags$h5(style = "margin: 0; color: #004691; font-weight: 700;", "Buscas Salvas do Ecossistema SENAI CIMATEC"),
-          actionButton("btn_run_all_saved_searches", "Executar todas as buscas salvas", class = "btn-primary", icon = icon("play"))
+        class = "brand",
+        tags$img(class = "lgc", src = "unit_logos/senai_cimatec.webp", alt = "SENAI CIMATEC"),
+        tags$span(class = "vbar"),
+        tags$span(class = "nei", "Núcleo de", tags$br(), "Economia Industrial"),
+        tags$span(class = "vbar"),
+        tags$img(class = "lgr", src = "radar_inovacao_logo.svg", alt = "Radar da Inovação")
+      ),
+      tags$div(
+        class = "tl",
+        id = "tl",
+        tags$button(type = "button", class = "on", `data-v12-main` = "vg", `data-v12-default-sub` = "vg", tags$i(class = "fa-solid fa-compass"), "Visão Geral"),
+        tags$button(type = "button", `data-v12-main` = "op", `data-v12-default-sub` = "op", tags$i(class = "fa-solid fa-list"), "Oportunidades"),
+        tags$button(type = "button", `data-v12-main` = "fin", `data-v12-default-sub` = "fin", tags$i(class = "fa-solid fa-building-columns"), "Financiadores"),
+        tags$button(type = "button", `data-v12-main` = "adm", `data-v12-default-sub` = "bs", tags$i(class = "fa-solid fa-sliders"), "Administração")
+      ),
+      tags$div(
+        class = "tr",
+        uiOutput("v12_user_badge_ui"),
+        tags$button(type = "button", class = "hl2", id = "bHelp", tags$span(class = "q", "?"), "Ajuda"),
+        actionButton("btn_header_logout", "Sair", class = "out-btn")
+      ),
+      tags$div(
+        class = "helpm",
+        id = "helpm",
+        tags$h4("Como usar o Radar da Inovação"),
+        tags$ul(
+          tags$li(tags$b("Só as abertas vêm ligadas."), " Para ver encerradas ou sem data, mude Situação nos filtros laterais."),
+          tags$li(tags$b("Busca rápida"), " aceita termos simples ou OR / AND, ex.: ", tags$code("(aeroespacial OR satélite) AND bolsa"), "."),
+          tags$li(tags$b("Sub-abas do CIMATEC:"), " clique em um campus ou unidade para ver aderência e eixos específicos."),
+          tags$li(tags$b("Clique no prazo próximo"), " ou em ", tags$b("Consultar"), " para abrir o edital sem perder os filtros."),
+          tags$li(tags$b("Acompanhar ★"), " marca oportunidades de interesse e agrupa no botão Acompanhadas.")
         ),
-        DTOutput("saved_searches_table")
+        tags$div(
+          style = "display:flex;justify-content:flex-end;gap:8px",
+          downloadButton("btn_download_user_manual", label = tagList(icon("download"), " Baixar manual do usuário"), class = "b sm")
+        )
       )
     ),
-    bslib::nav_panel(
-      title = tags$span(tags$i(class = "fa fa-sliders"), " Administração"),
-      value = "administracao",
-      bslib::navset_card_pill(
-        id = "admin_subtabs",
-        bslib::nav_panel(
-          title = tags$span(tags$i(class = "fa fa-sync"), " Coleta & Fontes Monitoradas"),
-          value = "admin_coleta_fontes",
+
+    # Área principal (sidebar lateral + conteúdo)
+    tags$div(
+      class = "wrap nos",
+      id = "wrap",
+      build_v12_sidebar(),
+
+      tags$main(
+        class = "cnt",
+
+        # Bloco de busca (visível em Oportunidades)
+        tags$div(
+          class = "box",
+          id = "sbox",
+          style = "display:none",
           tags$div(
-            style = "padding: 0.5rem 0;",
-            bslib::card(
+            class = "srow",
+            tags$div(
+              tags$label(
+                `for` = "search_query",
+                "Buscar oportunidades",
+                tags$span(class = "help", `data-t` = "Dicas: use termos simples, aspas para expressão exata, ou operadores OR e AND. Ex.: (hidrogênio OR amônia) AND edital.", "?")
+              ),
               tags$div(
-                style = "display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;",
-                tags$div(
-                  h5(style = "margin: 0; color: #004691; font-weight: 700;", "Monitoramento e Coleta das Fontes Oficiais"),
-                  p(style = "margin: 4px 0 0 0; color: #64748b; font-size: 0.85rem;", "Dispare coletas sob demanda, acompanhe o status das fontes monitoradas e consulte os endpoints cadastrados.")
-                ),
-                uiOutput("btn_collect_container")
+                class = "qrow",
+                textInput("search_query", NULL, value = "", placeholder = "Ex.: (aeroespacial OR satélite) OR (hidrogênio verde OR bolsa de pesquisa OR doutorado)"),
+                actionButton("btn_search", "Buscar", class = "b p", icon = icon("magnifying-glass")),
+                actionButton("btn_clear_search", "Limpar busca", class = "b", icon = icon("eraser"))
               )
+            ),
+            tags$div(
+              tags$label(`for` = "region_filter", "Abrangência geográfica"),
+              selectInput(
+                "region_filter",
+                NULL,
+                choices = c(
+                  "Todas" = "",
+                  "Bahia · Brasil" = "BA",
+                  "Brasil" = "BR",
+                  "Internacional" = "INT"
+                ),
+                selected = "",
+                selectize = FALSE
+              )
+            )
+          ),
+          tags$div(
+            class = "btns",
+            tags$button(type = "button", class = "b openf", id = "openF", tags$i(class = "fa-solid fa-sliders"), "Filtros"),
+            tags$button(type = "button", class = "b", id = "bAdv", tags$i(class = "fa-solid fa-sliders"), "Filtros avançados"),
+            actionButton("btn_save_search", "Salvar busca", class = "b", icon = icon("bookmark")),
+            uiOutput("v12_track_btn_ui", inline = TRUE)
+          ),
+          tags$div(
+            class = "adv",
+            id = "adv_box",
+            tags$div(class = "hd", "Filtros avançados"),
+            tags$div(
+              style = "font-size:12px;color:#6b7280;margin-bottom:8px",
+              "Na mesma linha os termos são combinados com OU. Entre linhas, escolha E ou OU."
+            ),
+            tags$div(id = "arows"),
+            tags$button(type = "button", class = "b sm", id = "addAdvRow", style = "margin-top:4px", tags$i(class = "fa-solid fa-plus"), "Adicionar critério"),
+            tags$div(
+              class = "ao2",
+              tags$div(
+                tags$label(`for` = "aPrazo", "Prazo de inscrição"),
+                tags$select(
+                  id = "aPrazo",
+                  tags$option(value = "", "Qualquer prazo"),
+                  tags$option(value = "15", "Nos próximos 15 dias"),
+                  tags$option(value = "30", "Nos próximos 30 dias"),
+                  tags$option(value = "60", "Nos próximos 60 dias"),
+                  tags$option(value = "per", "Escolher período")
+                )
+              ),
+              tags$div(
+                class = "per",
+                id = "aPer",
+                tags$div(tags$label(`for` = "aDe", "De"), tags$input(id = "aDe", type = "date")),
+                tags$div(tags$label(`for` = "aAte", "Até"), tags$input(id = "aAte", type = "date"))
+              )
+            ),
+            tags$div(
+              class = "btns",
+              tags$button(type = "button", class = "b p sm", id = "advApply", "Aplicar filtros"),
+              tags$button(type = "button", class = "b sm", id = "advClear", "Limpar")
+            )
+          )
+        ),
+
+        # 5 KPIs Oportunidades
+        tags$div(class = "cards", id = "kpis", style = "display:none", uiOutput("v12_op_kpis_ui")),
+
+        # 5 KPIs Financiadores
+        tags$div(class = "cards", id = "kpisF", style = "display:none", uiOutput("v12_fin_kpis_ui")),
+
+        # Abas e Painéis
+        tags$div(
+          class = "tabs",
+          tags$div(class = "sub", id = "sub-op", build_v12_sub_op_buttons()),
+          tags$div(
+            class = "sub",
+            id = "sub-adm",
+            tags$button(type = "button", class = "on", `data-v12-sub` = "bs", `data-v12-parent` = "adm", tags$i(class = "fa-solid fa-bookmark"), "Buscas salvas"),
+            tags$button(type = "button", `data-v12-sub` = "crit", `data-v12-parent` = "adm", tags$i(class = "fa-solid fa-gauge-high"), "Critérios de aderência"),
+            tags$button(type = "button", `data-v12-sub` = "cat", `data-v12-parent` = "adm", tags$i(class = "fa-solid fa-tags"), "Categorias"),
+            tags$button(type = "button", `data-v12-sub` = "pwd", `data-v12-parent` = "adm", tags$i(class = "fa-solid fa-key"), "Alterar senha"),
+            tags$button(type = "button", `data-v12-sub` = "col", `data-v12-parent` = "adm", `data-rbac` = "dir", style = "display:none", tags$i(class = "fa-solid fa-arrows-rotate"), "Coleta & Fontes Monitoradas"),
+            tags$button(type = "button", `data-v12-sub` = "log", `data-v12-parent` = "adm", `data-rbac` = "dir", style = "display:none", tags$i(class = "fa-solid fa-shield-halved"), "Logs & Auditoria"),
+            tags$button(type = "button", `data-v12-sub` = "dev", `data-v12-parent` = "adm", `data-rbac` = "dev", style = "display:none", tags$i(class = "fa-solid fa-user-shield"), "Painel do Desenvolvedor")
+          ),
+
+          # Painel Visão Geral
+          tags$div(
+            class = "pane on",
+            id = "p-vg",
+            shinycssloaders::withSpinner(uiOutput("v12_hero_ui"), type = 6, color = "#0047B6", proxy.height = "260px"),
+            uiOutput("v12_ticker_ui"),
+            tags$div(
+              class = "cs vgr",
+              tags$div(
+                class = "hd2",
+                tags$div(
+                  tags$div(class = "eb2", "PANORAMA VISUAL · CHAMADAS ABERTAS"),
+                  tags$h3("RADAR DE ", tags$span("OPORTUNIDADES"), " DO ECOSSISTEMA SENAI CIMATEC")
+                )
+              ),
+              tags$p(
+                class = "nar",
+                "Cada ponto no radar é uma chamada aberta aderente a um campus ou unidade: quanto mais perto do centro, mais próximo o prazo limite. Passe o mouse sobre um ponto para ver os detalhes ou clique na unidade para explorar seus editais."
+              ),
+              tags$div(
+                class = "g2c",
+                tags$div(
+                  class = "cc",
+                  tags$div(
+                    class = "rhd",
+                    tags$h4("Radar de oportunidades"),
+                    tags$div(
+                      class = "rsel",
+                      tags$i(class = "fa-solid fa-clock"),
+                      selectInput(
+                        "v12_radar_band_sel",
+                        NULL,
+                        choices = c(
+                          "Todos os prazos" = "",
+                          "Urgente · menos de 15 dias" = "u",
+                          "Próximo · 15 a 45 dias" = "m",
+                          "Planejável · mais de 45 dias" = "l"
+                        ),
+                        selected = "",
+                        selectize = FALSE
+                      )
+                    ),
+                    actionLink("v12_radar_clear", "Limpar filtros", class = "rclr")
+                  ),
+                  tags$div(class = "sb", "Distância do centro: prazo limite · cor: urgência · forma: abrangência · anéis em 14, 30 e 60 dias"),
+                  tags$div(
+                    class = "radw",
+                    id = "radw",
+                    tags$div(class = "rin", id = "rin", shinycssloaders::withSpinner(uiOutput("v12_radar_svg_ui"), type = 6, color = "#0047B6", proxy.height = "360px")),
+                    tags$div(class = "rtip", id = "rtip")
+                  ),
+                  tags$div(
+                    class = "rleg",
+                    tags$span(class = "lgp", `data-rp` = "u", tags$i(class = "d", style = "background:#ff9f43"), "Urgente (< 15 d)"),
+                    tags$span(class = "lgp", `data-rp` = "m", tags$i(class = "d", style = "background:#2aa8f2"), "Próximo (15 a 45 d)"),
+                    tags$span(class = "lgp", `data-rp` = "l", tags$i(class = "d", style = "background:#3ecf8e"), "Planejável (> 45 d)"),
+                    tags$span(class = "lgp", `data-ra` = "BA", "▲ Bahia"),
+                    tags$span(class = "lgp", `data-ra` = "BR", "● Brasil"),
+                    tags$span(class = "lgp", `data-ra` = "INT", "■ Internacional")
+                  ),
+                  tags$div(
+                    class = "note",
+                    style = "text-align:center;margin-top:6px",
+                    "Passe o mouse sobre os pontos para ver detalhes ou na legenda para filtrar; clique para abrir a chamada. O filtro de prazo acima coordena com a lista ao lado."
+                  )
+                ),
+                tags$div(
+                  class = "cc",
+                  tags$h4(
+                    tags$span("Chamadas abertas"),
+                    actionLink("v12_chamadas_ver_todas", "Ver todas →")
+                  ),
+                  tags$div(class = "sb", "Clique para abrir detalhes · ordenadas pelo prazo mais próximo"),
+                  tags$div(id = "dest", shinycssloaders::withSpinner(uiOutput("v12_chamadas_ui"), type = 6, color = "#0047B6", proxy.height = "360px")),
+                  tags$div(class = "note", "Exclui contratações de serviço e chamadas com restrição de elegibilidade ao CIMATEC.")
+                )
+              )
+            ),
+            tags$div(
+              class = "bol0",
+              tags$div(class = "bolh", tags$i(class = "fa-solid fa-newspaper"), "BOLETINS & RELATÓRIOS INSTITUCIONAIS"),
+              tags$div(
+                class = "bolw",
+                tags$div(
+                  class = "bolt",
+                  tags$button(type = "button", id = "bt_sem", `data-bt-toggle` = "sem", tags$i(class = "fa-solid fa-file-lines"), "Boletim Semanal (Segunda-feira)"),
+                  tags$button(type = "button", id = "bt_men", `data-bt-toggle` = "men", tags$i(class = "fa-solid fa-chart-column"), "Revisão Mensal (Dia 1º do Mês)")
+                ),
+                tags$div(
+                  class = "bpanel",
+                  id = "bp-sem",
+                  tags$div(
+                    class = "bin",
+                    tags$div(
+                      class = "binh",
+                      tags$div(
+                        tags$h5("Boletim Semanal de Oportunidades (Últimos 7 dias)"),
+                        tags$div(class = "sd", "Editais e chamadas identificadas ou atualizadas desde a segunda-feira anterior.")
+                      ),
+                      tags$div(
+                        class = "no-print",
+                        style = "display:flex;gap:6px;flex-wrap:wrap",
+                        actionButton("btn_generate_weekly", "Atualizar Boletim", class = "bb1", icon = icon("rotate")),
+                        downloadButton("btn_dl_weekly_html", "Baixar HTML", class = "bb2"),
+                        downloadButton("btn_dl_weekly_md", "Baixar Markdown", class = "bb3")
+                      )
+                    ),
+                    uiOutput("weekly_bulletin_preview_ui")
+                  )
+                ),
+                tags$div(
+                  class = "bpanel",
+                  id = "bp-men",
+                  tags$div(
+                    class = "bin",
+                    tags$div(
+                      class = "binh",
+                      tags$div(
+                        tags$h5("Revisão Mensal de Oportunidades (Dia 1º do Mês)"),
+                        tags$div(class = "sd", "Consolidado das chamadas abertas com prazo no mês e aderentes por unidade.")
+                      ),
+                      tags$div(
+                        class = "no-print",
+                        style = "display:flex;gap:6px;flex-wrap:wrap",
+                        actionButton("btn_generate_monthly", "Atualizar Boletim", class = "bb1", icon = icon("rotate")),
+                        downloadButton("btn_dl_monthly_html", "Baixar HTML", class = "bb2"),
+                        downloadButton("btn_dl_monthly_md", "Baixar Markdown", class = "bb3")
+                      )
+                    ),
+                    uiOutput("monthly_review_preview_ui")
+                  )
+                )
+              )
+            )
+          ),
+
+          # Painel Oportunidades -> Todas
+          tags$div(
+            class = "pane",
+            id = "p-op",
+            tags$div(
+              class = "dt-top",
+              style = "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:6px 0 12px",
+              tags$div(
+                style = "display:flex;gap:6px;align-items:center;flex-wrap:wrap",
+                tags$span(style = "font-weight:700;color:#4b5563;font-size:11.5px;text-transform:uppercase", "Exportar"),
+                actionButton("v12_exp_op_csv", "CSV", class = "b sm", icon = icon("file-csv")),
+                actionButton("v12_exp_op_pdf", "PDF", class = "b sm", icon = icon("file-pdf")),
+                actionButton("v12_exp_op_doc", "Word", class = "b sm", icon = icon("file-word"))
+              ),
+              tags$span(class = "leg", "Prazo próximo (< 15 dias) · Aderência: Baixa (<30%) · Média (30-54%) · Alta (55-74%) · Muito alta (>=75%) · Luzes: laranja <15d, azul 15-45d, verde >45d, cinza sem prazo")
+            ),
+            shinycssloaders::withSpinner(DTOutput("results_table"), type = 6, color = "#0047B6")
+          ),
+
+          # Painel Unidade do Ecossistema (dinâmico por unidade selecionada)
+          tags$div(
+            class = "pane",
+            id = "p-campus",
+            uiOutput("v12_unit_banner_ui"),
+            tags$div(
+              style = "display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px",
+              tags$div(
+                tags$label(`for` = "v12_unit_eixo", class = "fl", uiOutput("v12_unit_eixo_label_ui", inline = TRUE)),
+                tags$input(id = "v12_unit_eixo", class = "inp form-control", list = "cEixoDL", placeholder = "Todos os eixos (digite ou escolha)"),
+                uiOutput("v12_unit_eixo_dl_ui")
+              ),
+              tags$div(
+                tags$label(`for` = "v12_unit_level", class = "fl", "Nível de Aderência"),
+                selectInput(
+                  "v12_unit_level",
+                  NULL,
+                  choices = c(
+                    "Média ou superior" = "ms",
+                    "Todos os níveis" = "",
+                    "Muito alta" = "Muito alta",
+                    "Alta" = "Alta",
+                    "Média" = "Média",
+                    "Baixa" = "Baixa"
+                  ),
+                  selected = "ms",
+                  selectize = FALSE
+                )
+              )
+            ),
+            tags$div(
+              style = "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0 8px",
+              tags$h3(style = "margin:0;color:#0b2a5b;font-size:16px;font-weight:700", uiOutput("v12_unit_table_title_ui", inline = TRUE)),
+              tags$div(
+                style = "display:flex;gap:6px;align-items:center",
+                tags$span(style = "font-weight:700;color:#4b5563;font-size:11.5px;text-transform:uppercase", "Exportar"),
+                actionButton("v12_exp_unit_csv", "CSV", class = "b sm", icon = icon("file-csv")),
+                actionButton("v12_exp_unit_pdf", "PDF", class = "b sm", icon = icon("file-pdf")),
+                actionButton("v12_exp_unit_doc", "Word", class = "b sm", icon = icon("file-word"))
+              )
+            ),
+            shinycssloaders::withSpinner(DTOutput("v12_unit_table"), type = 6, color = "#0047B6"),
+            uiOutput("v12_unit_empty_note_ui")
+          ),
+
+          # Painel Financiadores
+          tags$div(
+            class = "pane",
+            id = "p-fin",
+            tags$div(
+              class = "ctitle",
+              tags$div(
+                tags$h2(tags$i(class = "fa-solid fa-building-columns"), "Financiadores"),
+                tags$p("Panorama por instituição nas chamadas abertas")
+              )
+            ),
+            uiOutput("v12_fin_bar_ui"),
+            shinycssloaders::withSpinner(uiOutput("v12_fin_content_ui"), type = 6, color = "#0047B6", proxy.height = "220px"),
+            tags$div(class = "note", "Chamadas em que o financiador não lista o CIMATEC entre os proponentes aceitos aparecem fora do total de elegíveis; contratações de serviço permanecem nos totais por instituição.")
+          ),
+
+          # Administração -> Buscas salvas
+          tags$div(
+            class = "pane",
+            id = "p-bs",
+            tags$div(
+              class = "ctitle",
+              style = "margin-bottom:14px",
+              tags$div(
+                tags$h2(tags$i(class = "fa-solid fa-bookmark"), "Buscas salvas"),
+                tags$p("Consultas de aderência monitoradas pelo ecossistema e buscas salvas na plataforma.")
+              )
+            ),
+            DTOutput("saved_searches_table")
+          ),
+
+          # Administração -> Critérios de aderência
+          tags$div(
+            class = "pane",
+            id = "p-crit",
+            tags$div(
+              class = "ctitle",
+              style = "margin-bottom:12px",
+              tags$div(
+                tags$h2(tags$i(class = "fa-solid fa-gauge-high"), "Critérios de aderência"),
+                tags$p("Como a plataforma calcula os percentuais (0 a 100%) e distribui os editais pelas unidades do SENAI CIMATEC.")
+              )
+            ),
+            tags$div(
+              class = "crit",
+              tags$div(style = "background:#f3f4f6", tags$b("Baixa (< 30%)"), "Sem termos de aderência suficientes para priorização imediata."),
+              tags$div(style = "background:#eef3fc", tags$b("Média (30% a 54%)"), "Aderência temática parcial ou institucional compatível."),
+              tags$div(style = "background:#dde7f8", tags$b("Alta (55% a 74%)"), "Forte alinhamento com eixos estratégicos e atuação das unidades."),
+              tags$div(style = "background:#0b2a5b;color:#fff", tags$b("Muito alta (≥ 75%)"), "Alinhamento máximo de tema, modalidade e elegibilidade.")
+            ),
+            DTOutput("v12_criteria_table")
+          ),
+
+          # Administração -> Categorias
+          tags$div(
+            class = "pane",
+            id = "p-cat",
+            tags$div(
+              class = "ctitle",
+              style = "margin-bottom:14px",
+              tags$div(
+                tags$h2(tags$i(class = "fa-solid fa-tags"), "Categorias"),
+                tags$p("Crie novas categorias de oportunidade ou pesquisa para aparecerem imediatamente nos filtros laterais.")
+              )
+            ),
+            tags$div(
+              style = "display:grid;grid-template-columns:1fr 1fr;gap:16px",
+              tags$div(
+                class = "panel",
+                style = "border:1px solid #e6e8ec;border-radius:10px;padding:16px",
+                tags$h4(style = "margin:0 0 10px;color:#0b2a5b;font-weight:700", "Categorias de oportunidade"),
+                tags$div(
+                  class = "addc",
+                  textInput("v12_new_cat_op", NULL, placeholder = "Ex.: Subvenção econômica direta"),
+                  actionButton("v12_btn_add_cat_op", "Adicionar", class = "b p", icon = icon("plus"))
+                ),
+                uiOutput("v12_cat_op_chips_ui")
+              ),
+              tags$div(
+                class = "panel",
+                style = "border:1px solid #e6e8ec;border-radius:10px;padding:16px",
+                tags$h4(style = "margin:0 0 10px;color:#0b2a5b;font-weight:700", "Categorias de pesquisa"),
+                tags$div(
+                  class = "addc",
+                  textInput("v12_new_cat_pesq", NULL, placeholder = "Ex.: Pesquisa clínica / validação"),
+                  actionButton("v12_btn_add_cat_pesq", "Adicionar", class = "b p", icon = icon("plus"))
+                ),
+                uiOutput("v12_cat_pesq_chips_ui")
+              )
+            )
+          ),
+
+          # Administração -> Alterar senha
+          tags$div(
+            class = "pane",
+            id = "p-pwd",
+            tags$div(
+              class = "ctitle",
+              style = "margin-bottom:14px",
+              tags$div(
+                tags$h2(tags$i(class = "fa-solid fa-key"), "Alterar senha"),
+                tags$p("Atualize sua senha de acesso autenticada no Supabase.")
+              )
+            ),
+            tags$div(
+              style = "max-width:440px;background:#fff;border:1px solid #e6e8ec;border-radius:10px;padding:20px",
+              passwordInput("adm_pwd_new", "Nova senha", placeholder = "Mínimo de 6 caracteres"),
+              tags$div(style = "margin-top:12px", passwordInput("adm_pwd_confirm", "Confirmar nova senha", placeholder = "Repita a nova senha")),
+              tags$div(style = "margin-top:14px", actionButton("btn_adm_change_pwd", "Atualizar senha", class = "b p", icon = icon("check"))),
+              uiOutput("v12_adm_pwd_feedback")
+            )
+          ),
+
+          # Administração -> Coleta & Fontes Monitoradas (Diretoria / Desenvolvedor)
+          tags$div(
+            class = "pane",
+            id = "p-col",
+            tags$div(
+              style = "display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:14px",
+              tags$div(
+                tags$h5(style = "margin:0;color:#0b2a5b;font-weight:700", "Monitoramento e Coleta das Fontes Oficiais"),
+                tags$p(style = "margin:4px 0 0;color:#6b7280;font-size:12.5px", "Dispare coletas sob demanda, acompanhe o status das fontes monitoradas e consulte os endpoints cadastrados.")
+              ),
+              uiOutput("btn_collect_container")
             ),
             bslib::layout_columns(
               col_widths = c(4, 4, 4),
@@ -763,173 +842,178 @@ ui <- bslib::page_sidebar(
               bslib::card(uiOutput("source_counter_ui")),
               bslib::card(uiOutput("export_status_ui"))
             ),
-            bslib::card(
-              tags$h6(style = "color: #004691; font-weight: 700; margin-bottom: 0.75rem;", "Fontes Monitoradas na Plataforma"),
+            tags$div(
+              style = "margin-top:14px",
+              tags$h6(style = "color:#0b2a5b;font-weight:700;margin-bottom:8px", "Fontes Monitoradas na Plataforma"),
               DTOutput("admin_sources_table")
             )
-          )
-        ),
-        bslib::nav_panel(
-          title = tags$span(tags$i(class = "fa fa-shield-halved"), " Logs & Auditoria"),
-          value = "admin_logs_auditoria",
-          bslib::navset_card_pill(
-            id = "logs_subtabs",
-            bslib::nav_panel(
-              "Coletores & Scraping",
-              tags$div(
-                style = "min-height: 420px; padding: 0.75rem 0; clear: both;",
-                DTOutput("logs_table")
-              )
-            ),
-            bslib::nav_panel(
-              "Auditoria de Acessos",
-              tags$div(
-                style = "min-height: 420px; padding: 0.75rem 0; clear: both;",
-                tags$p(style = "color: #64748b; font-size: 0.85rem; margin-bottom: 0.75rem;",
-                       "Controle e rastreabilidade de acessos: histórico de quem visualiza a plataforma, realiza buscas, abre editais e exporta dados."),
-                DTOutput("user_access_logs_table")
-              )
-            )
-          )
-        ),
-        bslib::nav_panel(
-          title = tags$span(tags$i(class = "fa fa-user-shield"), " Painel do Desenvolvedor"),
-          value = "painel_desenvolvedor",
-          bslib::card(
-            style = "background: linear-gradient(135deg, #004691 0%, #0f172a 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 15px;",
-            tags$div(
-              style = "display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;",
-              tags$div(
-                h3(style = "margin: 0; font-weight: 700; color: #ffffff;",
-                   tags$i(class = "fa fa-user-shield", style = "margin-right: 8px;"), "Painel do Desenvolvedor"),
-                p(style = "margin: 5px 0 0 0; opacity: 0.9; font-size: 0.95rem;",
-                  "Área exclusiva do perfil Desenvolvedor para controlar os níveis de acesso dos demais usuários no Supabase e acompanhar alterações.")
-              ),
-              tags$div(
-                style = "text-align: right;",
-                tags$span(class = "badge bg-warning text-dark", style = "font-size: 0.85rem; padding: 6px 12px; font-weight: 700;",
-                          tags$i(class = "fa fa-lock", style = "margin-right: 5px;"), "Exclusivo Desenvolvedor")
-              )
+          ),
+
+          # Administração -> Logs & Auditoria (Diretoria / Desenvolvedor)
+          tags$div(
+            class = "pane",
+            id = "p-log",
+            bslib::navset_card_pill(
+              id = "logs_subtabs",
+              bslib::nav_panel("Coletores & Scraping", tags$div(style = "padding:0.75rem 0", DTOutput("logs_table"))),
+              bslib::nav_panel("Auditoria de Acessos", tags$div(style = "padding:0.75rem 0", DTOutput("user_access_logs_table")))
             )
           ),
-          bslib::navset_card_pill(
-            id = "dev_subtabs",
-            bslib::nav_panel(
-              "Controle de Acessos",
-              value = "dev_controle_acessos",
+
+          # Administração -> Painel do Desenvolvedor (Exclusivo Desenvolvedor)
+          tags$div(
+            class = "pane",
+            id = "p-dev",
+            bslib::card(
+              style = "background:linear-gradient(135deg,#004691 0%,#0f172a 100%);color:white;padding:20px;border-radius:8px;margin-bottom:15px",
               tags$div(
-                style = "padding: 0.5rem 0;",
-                uiOutput("dev_summary_cards_ui"),
+                style = "display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap",
                 tags$div(
-                  class = "dev-toolbar",
-                  tags$div(
-                    class = "dev-toolbar-search",
-                    textInput("dev_search_user", NULL, placeholder = "Buscar usuário por e-mail...")
-                  ),
-                  tags$div(
-                    class = "dev-toolbar-filter",
-                    selectInput(
-                      "dev_filter_role",
-                      NULL,
-                      choices = c(
-                        "Todos os níveis" = "todos",
-                        "Desenvolvedor" = "desenvolvedor",
-                        "Diretoria" = "diretoria",
-                        "Superintendência" = "superintendencia",
-                        "Leitor / Pesquisador" = "leitor"
-                      ),
-                      selected = "todos"
-                    )
-                  ),
-                  actionButton("btn_dev_refresh_users", "Atualizar usuários", class = "btn-outline-primary", icon = icon("arrows-rotate"))
+                  tags$h3(style = "margin:0;font-weight:700;color:#ffffff", tags$i(class = "fa fa-user-shield", style = "margin-right:8px"), "Painel do Desenvolvedor"),
+                  tags$p(style = "margin:5px 0 0;opacity:0.9;font-size:0.95rem", "Área exclusiva do perfil Desenvolvedor para controlar os níveis de acesso no Supabase e acompanhar alterações.")
                 ),
-                uiOutput("dev_panel_status_ui"),
+                tags$span(class = "badge bg-warning text-dark", style = "font-size:0.85rem;padding:6px 12px;font-weight:700", tags$i(class = "fa fa-lock", style = "margin-right:5px"), "Exclusivo Desenvolvedor")
+              )
+            ),
+            bslib::navset_card_pill(
+              id = "dev_subtabs",
+              bslib::nav_panel(
+                "Controle de Acessos",
+                value = "dev_controle_acessos",
                 tags$div(
-                  id = "dev_users_table_container",
-                  class = "dev-table-wrapper",
-                  uiOutput("dev_users_table_ui")
+                  style = "padding:0.5rem 0",
+                  uiOutput("dev_summary_cards_ui"),
+                  tags$div(
+                    class = "dev-toolbar",
+                    tags$div(class = "dev-toolbar-search", textInput("dev_search_user", NULL, placeholder = "Buscar usuário por e-mail...")),
+                    tags$div(
+                      class = "dev-toolbar-filter",
+                      selectInput("dev_filter_role", NULL, choices = c("Todos os níveis" = "todos", "Desenvolvedor" = "desenvolvedor", "Diretoria" = "diretoria", "Superintendência" = "superintendencia", "Leitor / Pesquisador" = "leitor"), selected = "todos")
+                    ),
+                    actionButton("btn_dev_refresh_users", "Atualizar usuários", class = "btn-outline-primary", icon = icon("arrows-rotate"))
+                  ),
+                  uiOutput("dev_panel_status_ui"),
+                  tags$div(id = "dev_users_table_container", class = "dev-table-wrapper", uiOutput("dev_users_table_ui"))
                 )
-              )
-            ),
-            bslib::nav_panel(
-              "Auditoria de Permissões",
-              value = "dev_auditoria_permissoes",
-              tags$div(
-                style = "min-height: 360px; padding: 0.5rem 0;",
+              ),
+              bslib::nav_panel(
+                "Auditoria de Permissões",
+                value = "dev_auditoria_permissoes",
                 tags$div(
-                  style = "display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.85rem; flex-wrap: wrap;",
-                  tags$p(style = "color: #64748b; font-size: 0.85rem; margin: 0;",
-                         "Registro imutável no Supabase das alterações de cargo realizadas pelo Painel do Desenvolvedor."),
-                  actionButton("btn_dev_refresh_audit", "Atualizar auditoria", class = "btn-outline-primary btn-sm", icon = icon("arrows-rotate"))
-                ),
-                DTOutput("dev_audit_logs_table")
-              )
-            ),
-            bslib::nav_panel(
-              "Fallback Local (SQLite)",
-              value = "dev_fallback_local",
-              tags$div(
-                style = "min-height: 360px; padding: 0.5rem 0;",
-                bslib::layout_columns(
-                  col_widths = c(4, 8),
-                  bslib::card(
-                    tags$h6(style = "color: #004691; font-weight: 700; margin-bottom: 0.5rem;",
-                            tags$i(class = "fa fa-database"), " Atribuição Local / Emergência"),
-                    tags$p(style = "font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem;",
-                           "Fallback local em SQLite caso o Supabase não esteja conectado."),
-                    textInput("perm_user_email", "E-mail institucional", placeholder = "exemplo@fieb.org.br"),
-                    selectInput("perm_user_role", "Nível de acesso atribuído",
-                                choices = c("Diretoria" = "diretoria", "Superintendência" = "superintendencia", "Desenvolvedor" = "desenvolvedor", "Leitor / Pesquisador" = "leitor"),
-                                selected = "leitor"),
-                    actionButton("btn_save_permission", "Salvar Permissão Local", class = "btn-sm btn-secondary w-100", icon = icon("check"))
+                  style = "min-height:360px;padding:0.5rem 0",
+                  tags$div(
+                    style = "display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.85rem;flex-wrap:wrap",
+                    tags$p(style = "color:#64748b;font-size:0.85rem;margin:0", "Registro imutável no Supabase das alterações de cargo realizadas pelo Painel do Desenvolvedor."),
+                    actionButton("btn_dev_refresh_audit", "Atualizar auditoria", class = "btn-outline-primary btn-sm", icon = icon("arrows-rotate"))
                   ),
-                  bslib::card(
-                    tags$h6(style = "color: #004691; font-weight: 700; margin-bottom: 0.75rem;",
-                            tags$i(class = "fa fa-list"), " Permissões Locais Configuradas"),
-                    DTOutput("user_permissions_table")
+                  DTOutput("dev_audit_logs_table")
+                )
+              ),
+              bslib::nav_panel(
+                "Fallback Local (SQLite)",
+                value = "dev_fallback_local",
+                tags$div(
+                  style = "min-height:360px;padding:0.5rem 0",
+                  bslib::layout_columns(
+                    col_widths = c(4, 8),
+                    bslib::card(
+                      tags$h6(style = "color:#004691;font-weight:700;margin-bottom:0.5rem", tags$i(class = "fa fa-database"), " Atribuição Local / Emergência"),
+                      tags$p(style = "font-size:0.8rem;color:#64748b;margin-bottom:0.75rem", "Fallback local em SQLite caso o Supabase não esteja conectado."),
+                      textInput("perm_user_email", "E-mail institucional", placeholder = "exemplo@fieb.org.br"),
+                      selectInput("perm_user_role", "Nível de acesso atribuído", choices = c("Diretoria" = "diretoria", "Superintendência" = "superintendencia", "Desenvolvedor" = "desenvolvedor", "Leitor / Pesquisador" = "leitor"), selected = "leitor"),
+                      actionButton("btn_save_permission", "Salvar Permissão Local", class = "btn-sm btn-secondary w-100", icon = icon("check"))
+                    ),
+                    bslib::card(
+                      tags$h6(style = "color:#004691;font-weight:700;margin-bottom:0.75rem", tags$i(class = "fa fa-list"), " Permissões Locais Configuradas"),
+                      DTOutput("user_permissions_table")
+                    )
                   )
+                )
+              ),
+              bslib::nav_panel(
+                "Gerenciar Editais",
+                value = "dev_gerenciar_editais",
+                tags$div(
+                  style = "min-height:380px;padding:0.5rem 0",
+                  tags$div(
+                    style = "display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px",
+                    tags$div(
+                      tags$h6(style = "margin:0;color:#0b2a5b;font-weight:700", tags$i(class = "fa-solid fa-pen-to-square"), " Cadastro, Edição e Exclusão de Editais"),
+                      tags$p(style = "margin:4px 0 0;color:#64748b;font-size:0.85rem", "Adicione editais manualmente, edite informações cadastradas ou remova registros. Na criação/edição, a aderência aos núcleos é calculada automaticamente pelos critérios do sistema.")
+                    ),
+                    actionButton("btn_dev_open_add_edital", "Adicionar Edital Manual", class = "b p", icon = icon("plus"))
+                  ),
+                  shinycssloaders::withSpinner(DTOutput("dev_editais_table"), type = 6, color = "#0047B6")
                 )
               )
             )
           )
         )
       )
+    ),
+
+    # Rodapé no padrão CIMATEC Connect
+    tags$footer(
+      class = "ft",
+      tags$div(
+        class = "fti",
+        tags$div(
+          class = "ftc",
+          tags$div(class = "fth", "RADAR DA INOVAÇÃO"),
+          tags$p("Plataforma piloto de prospecção de oportunidades de financiamento de atividades acadêmicas e de colaboração internacional em projetos de pesquisa para o ecossistema SENAI CIMATEC."),
+          tags$div(
+            class = "fso",
+            tags$a(`aria-label` = "Instagram SENAI CIMATEC", href = "https://www.instagram.com/senaicimatec/", target = "_blank", rel = "noopener", tags$i(class = "fa-brands fa-instagram")),
+            tags$a(`aria-label` = "YouTube SENAI CIMATEC", href = "https://www.youtube.com/user/SenaiCimatec", target = "_blank", rel = "noopener", tags$i(class = "fa-brands fa-youtube")),
+            tags$a(`aria-label` = "LinkedIn SENAI CIMATEC", href = "https://www.linkedin.com/school/senaicimatec/", target = "_blank", rel = "noopener", tags$i(class = "fa-brands fa-linkedin-in"))
+          )
+        ),
+        tags$div(
+          class = "ftc",
+          tags$div(class = "ftk", "INSTITUCIONAL"),
+          tags$a(class = "ftl", `data-inst-msg` = "1", "Sobre o Radar"),
+          tags$a(class = "ftl", `data-inst-msg` = "1", "Contato"),
+          tags$a(class = "ftl", `data-inst-msg` = "1", "Fontes Monitoradas"),
+          tags$a(class = "ftl", `data-manual-dl` = "1", "Glossário de termos")
+        ),
+        tags$div(
+          class = "ftc",
+          tags$div(class = "ftk", "REALIZAÇÃO & CURADORIA"),
+          tags$b("Superintendência de Planejamento e Novos Negócios"),
+          tags$span("André Souza Oliveira"),
+          tags$b(style = "margin-top:10px", "NEI · Núcleo de Economia Industrial"),
+          tags$span("Responsável técnica: Mabel Diz Marques Mota"),
+          tags$span("Curadoria: Mabel Diz Marques Mota, Felipe Dourado Figueiroa, Yuri Conrado Dantas e Raphael de Oliveira Silva"),
+          tags$span(style = "margin-top:8px", "Salvador, Bahia")
+        )
+      ),
+      tags$div(
+        class = "ftb",
+        tags$span(sprintf("© %s SENAI CIMATEC · Núcleo de Economia Industrial (NEI) · Todos os direitos reservados", format(Sys.Date(), "%Y"))),
+        tags$div(
+          style = "display:flex;gap:18px;flex-wrap:wrap",
+          tags$a(class = "ftl u", `data-inst-msg` = "1", "Política de Privacidade"),
+          tags$a(class = "ftl u", `data-inst-msg` = "1", "Termos de Uso")
+        )
+      )
     )
   ),
-  
-  tags$footer(
-    class = "app-footer-centered",
-    tags$div(
-      class = "footer-top-centered",
-      tags$p(
-        tags$i(class = "fa-solid fa-person-chalkboard", style = "color: #004691;"), " SENAI CIMATEC – Educação, Ciência, Tecnologia, Inovação e Negócios para Indústria e a Sociedade"
-      )
-    ),
-    tags$div(
-      class = "footer-bottom-centered",
-      tags$p(
-        tags$i(class = "fa-solid fa-building", style = "color: #004691;"), " Superintendência de Planejamento e Novos Negócios"
-      ),
-      tags$p(
-        "André Souza Oliveira"
-      ),
-      tags$p(
-        tags$i(class = "fa-solid fa-magnifying-glass-chart", style = "color: #004691;"), " NEI - Núcleo de Economia Industrial"
-      ),
-      tags$p(
-        "Responsável técnico: Mabel Diz Marques Mota"
-      ),
-      tags$p(
-        "Curador: Mabel Diz Marques Mota, Raphael de Oliveira Silva, Yuri Conrado Dantas, Felipe Dourado Figueiroa"
-      ),
-      tags$p(
-        sprintf("© %s Núcleo de Economia Industrial – SENAI CIMATEC. Transformando conhecimento econômico em vantagem competitiva.", format(Sys.Date(), "%Y"))
-      ),
-      tags$p(
-        tags$i(class = "fa fa-map-marker-alt", style = "color: #004691;"), "Salvador, Bahia"
-      )
-    )
-  )
+
+  # Gaveta lateral de detalhes + indicador de loading + toast
+  tags$div(class = "shade", id = "shade"),
+  tags$aside(
+    class = "drawer",
+    id = "drawer",
+    tags$button(type = "button", class = "x", id = "dx", title = "Fechar", "\u00d7"),
+    shinycssloaders::withSpinner(uiOutput("v12_drawer_ui"), type = 6, color = "#0047B6", proxy.height = "200px")
+  ),
+  tags$div(
+    class = "radar-loading-pill",
+    id = "radar_loading_pill",
+    tags$span(class = "radar-spin"),
+    tags$span("Carregando dados...")
+  ),
+  tags$div(class = "rtoast", id = "radar_toast")
 )
 
 server <- function(input, output, session) {
@@ -975,8 +1059,22 @@ server <- function(input, output, session) {
     collaborators = tibble::tibble(),
     logs = tibble::tibble(),
     user_access_logs = tibble::tibble(),
+    user_categories = tibble::tibble(),
     current_query = "",
     advanced_filters = list(),
+    v12_adv_payload = NULL,
+    v12_main = "vg",
+    v12_sub = "vg",
+    v12_unit = "Mar",
+    v12_return_vg = FALSE,
+    v12_track_only = FALSE,
+    v12_radar_band = "",
+    v12_radar_abr = "",
+    v12_fin_view = "b",
+    v12_fin_group = "",
+    v12_bol_open = "",
+    v12_drawer_id = NULL,
+    v12_pwd_feedback = NULL,
     last_collect_summary = list(msg = "Base pronta.", n = 0L, exports = NULL),
     selected_tracked_id = NULL,
     collecting = FALSE,
@@ -998,6 +1096,28 @@ server <- function(input, output, session) {
   # consomem a MESMA assinatura, gerando scores sempre consistentes.
   interest_sig <- reactiveVal(NULL)
 
+  navigate_v12 <- function(main = "vg", sub = main, unit = NULL, from_vg = FALSE, scroll_top = TRUE) {
+    rv$v12_main <- main
+    rv$v12_sub <- sub
+    if (!is.null(unit) && nzchar(unit)) {
+      rv$v12_unit <- unit
+      session$sendCustomMessage("radar_reset_unit_eixo", list())
+    }
+    rv$v12_return_vg <- isTRUE(from_vg)
+    pane <- if (main == "vg") {
+      "p-vg"
+    } else if (main == "fin") {
+      "p-fin"
+    } else if (main == "op") {
+      if (grepl("^c:", sub)) "p-campus" else "p-op"
+    } else if (main == "adm") {
+      if (sub %in% c("bs", "crit", "cat", "pwd", "col", "log", "dev")) paste0("p-", sub) else "p-bs"
+    } else {
+      "p-vg"
+    }
+    session$sendCustomMessage("radar_set_view", list(main = main, sub = sub, pane = pane, scrollTop = isTRUE(scroll_top)))
+  }
+
   refresh_data <- function(notify = FALSE) {
     if (is.null(conn) || !DBI::dbIsValid(conn)) {
       conn <<- tryCatch(conectar_banco(db_path), error = function(e) NULL)
@@ -1018,16 +1138,12 @@ server <- function(input, output, session) {
       if (!"search_text" %in% names(opps_df)) {
         opps_df$search_text <- build_search_text(opps_df)
       }
-      # Campus derivado dos níveis de aderência dos núcleos (fonte única de verdade):
-      # recalcula a cada carga, então campus gravado por versões antigas das regras não
-      # contradiz mais as abas. Campus = núcleos com aderência "Média" ou superior.
       opps_df <- tryCatch(ensure_nucleus_levels(opps_df), error = function(e) opps_df)
       opps_df$campus <- tryCatch(derive_campus_from_levels(opps_df), error = function(e) opps_df$campus %||% NA_character_)
     }
-    # Tipologia padronizada (Bolsas, Fomento à pesquisa, Fomento a eventos, ...)
     opps_df <- tryCatch(normalize_tipo_oportunidade_df(opps_df), error = function(e) opps_df)
-    # Garantir que os resumos da Alexander von Humboldt Foundation estejam traduzidos em pt-BR
     opps_df <- tryCatch(normalize_humboldt_records_pt(opps_df), error = function(e) opps_df)
+    opps_df <- tryCatch(enrich_v12_opportunities_df(opps_df), error = function(e) opps_df)
     if (nrow(opps_df) > 0L) {
       opps_df$search_text <- build_search_text(opps_df)
     }
@@ -1040,30 +1156,20 @@ server <- function(input, output, session) {
     rv$collaborators <- tibble::as_tibble(data$collaborators)
     rv$logs <- tibble::as_tibble(data$logs)
     rv$user_access_logs <- tibble::as_tibble(data$user_access_logs %||% tibble::tibble())
+    rv$user_categories <- tibble::as_tibble(data$user_categories %||% tibble::tibble())
     invisible(TRUE)
   }
 
   refresh_data()
 
-  # Observador de controle de abas (RBAC):
-  # Abas 'Buscas Salvas' e 'Administração' são exclusivas de Diretoria, Superintendência e Desenvolvedores.
-  # Sub-aba 'Painel do Desenvolvedor' dentro de 'Administração' é exclusiva do perfil 'desenvolvedor'.
+  # Observador de controle de sub-abas operacionais (RBAC)
   observe({
     tryCatch({
-      if (!isTRUE(rv$is_dev_diretoria)) {
-        bslib::nav_hide(id = "main_tabs", target = "buscas_salvas")
-        bslib::nav_hide(id = "main_tabs", target = "administracao")
-      } else {
-        bslib::nav_show(id = "main_tabs", target = "buscas_salvas")
-        bslib::nav_show(id = "main_tabs", target = "administracao")
-      }
-
-      if (!isTRUE(rv$is_developer)) {
-        bslib::nav_hide(id = "admin_subtabs", target = "painel_desenvolvedor")
-      } else {
-        bslib::nav_show(id = "admin_subtabs", target = "painel_desenvolvedor")
-      }
-    }, error = function(e) message("[UI] erro nav_hide/show: ", conditionMessage(e)))
+      session$sendCustomMessage("radar_set_rbac", list(
+        is_dev_diretoria = isTRUE(rv$is_dev_diretoria),
+        is_developer = isTRUE(rv$is_developer)
+      ))
+    }, error = function(e) message("[UI] erro rbac: ", conditionMessage(e)))
   })
 
   # Evento de autenticação no Supabase (Login)
@@ -1116,7 +1222,7 @@ server <- function(input, output, session) {
       )
 
       showNotification(sprintf("Bem-vindo(a), %s!", rv$user$email %||% "Usuário"), type = "message")
-      bslib::nav_select(id = "main_tabs", selected = "visao_geral", session = session)
+      navigate_v12("vg", "vg", scroll_top = TRUE)
     } else {
       rv$login_error <- auth_res$message
       session$sendCustomMessage("login_failed", list(message = auth_res$message))
@@ -1189,7 +1295,7 @@ server <- function(input, output, session) {
         ))
         session$sendCustomMessage("set_auth_state", TRUE)
         showNotification(sprintf("Conta criada com sucesso! Bem-vindo(a), %s!", email), type = "message")
-        bslib::nav_select(id = "main_tabs", selected = "visao_geral", session = session)
+        navigate_v12("vg", "vg", scroll_top = TRUE)
       } else {
         rv$signup_success <- signup_res$message
         session$sendCustomMessage("signup_success", list(message = signup_res$message))
@@ -1540,7 +1646,7 @@ server <- function(input, output, session) {
       }
       
       session$sendCustomMessage("set_auth_state", TRUE)
-      bslib::nav_select(id = "main_tabs", selected = "visao_geral", session = session)
+      navigate_v12("vg", "vg", scroll_top = TRUE)
       log_user_access(
         conn, 
         rv$user, 
@@ -1815,7 +1921,7 @@ server <- function(input, output, session) {
         showNotification(
           "Aviso de IA Desativada: Nenhuma chave de API de IA (Gemini, OpenAI, Nvidia, Anthropic, Groq, OpenRouter, DeepSeek, Bluesminds) foi configurada. O enriquecimento e auditoria de editais com IA estarão desativados. Consulte o README.md para obter instruções de configuração.",
           type = "warning",
-          duration = NULL,
+          duration = 5,
           id = "ai_missing_warning"
         )
       } else {
@@ -1919,73 +2025,33 @@ server <- function(input, output, session) {
     req(rv$user)
     execute_search(input$search_query)
     log_user_access(conn, rv$user, action = "BUSCA", details = sprintf("Consulta: '%s'", input$search_query %||% ""))
+    if (!identical(rv$v12_main, "op")) navigate_v12("op", "op", scroll_top = TRUE)
   })
 
-  # Limpar busca: apaga o texto digitado, os filtros da busca avançada e a região,
-  # e volta a lista completa (não grava no histórico de buscas).
   observeEvent(input$btn_clear_search, {
     req(rv$user)
     updateTextInput(session, "search_query", value = "")
-    updateSelectInput(session, "region_filter", selected = "Todas")
+    updateSelectInput(session, "region_filter", selected = "")
     rv$advanced_filters <- list()
+    rv$v12_adv_payload <- NULL
+    rv$v12_track_only <- FALSE
+    session$sendCustomMessage("radar_reset_adv_rows", list())
+    session$sendCustomMessage("radar_close_adv", list())
     execute_search("", save_history = FALSE)
   })
 
-  observeEvent(input$btn_advanced, {
-    opps <- rv$opportunities
-    showModal(modalDialog(
-      title = "Filtros avançados",
-      easyClose = TRUE,
-      size = "l",
-      bslib::layout_columns(
-        col_widths = c(6, 6),
-        textInput("adv_required_terms", "Termos obrigatórios", value = rv$advanced_filters$required_terms %||% ""),
-        textInput("adv_optional_terms", "Termos opcionais", value = rv$advanced_filters$optional_terms %||% ""),
-        textInput("adv_exclude_terms", "Termos a excluir", value = rv$advanced_filters$exclude_terms %||% ""),
-        textInput("adv_exact_phrase", "Frase exata", value = rv$advanced_filters$exact_phrase %||% ""),
-        selectizeInput("adv_country", "País/região", choices = sort(unique(opps$pais_origem)), multiple = TRUE, selected = rv$advanced_filters$pais %||% character(0)),
-        selectizeInput("adv_type", "Categoria da oportunidade", choices = intersect(TIPOS_OPORTUNIDADE, unique(opps$tipo_oportunidade)), multiple = TRUE, selected = rv$advanced_filters$tipo %||% character(0)),
-        selectizeInput("adv_funder", "Instituição financiadora", choices = sort(unique(opps$entidade)), multiple = TRUE, selected = rv$advanced_filters$financiador %||% character(0)),
-        textInput("adv_eligibility", "Elegibilidade institucional", value = rv$advanced_filters$elegibilidade %||% ""),
-        textInput("adv_maturity", "Nível de maturidade da pesquisa", value = rv$advanced_filters$maturidade %||% ""),
-        dateRangeInput("adv_deadline", "Prazo de submissão", start = Sys.Date() - 365, end = Sys.Date() + 365)
-      ),
-      footer = tagList(modalButton("Cancelar"), actionButton("btn_apply_advanced", "Aplicar", class = "btn-primary"))
-    ))
-  })
-
-  observeEvent(input$btn_apply_advanced, {
-    query_built <- build_advanced_query(
-      required_terms = input$adv_required_terms,
-      optional_terms = input$adv_optional_terms,
-      exclude_terms = input$adv_exclude_terms,
-      exact_phrase = input$adv_exact_phrase
-    )
-
-    rv$advanced_filters <- list(
-      required_terms = input$adv_required_terms,
-      optional_terms = input$adv_optional_terms,
-      exclude_terms = input$adv_exclude_terms,
-      exact_phrase = input$adv_exact_phrase,
-      pais = input$adv_country,
-      tipo = input$adv_type,
-      financiador = input$adv_funder,
-      elegibilidade = input$adv_eligibility,
-      maturidade = input$adv_maturity,
-      deadline_range = input$adv_deadline
-    )
-
-    updateTextInput(session, "search_query", value = query_built)
-    removeModal()
-    execute_search(query_built)
+  observeEvent(input$v12_adv_payload, {
+    req(rv$user)
+    rv$v12_adv_payload <- input$v12_adv_payload
+    if (!identical(rv$v12_main, "op")) navigate_v12("op", "op", scroll_top = FALSE)
   })
 
   observeEvent(input$btn_save_search, {
-    current_campus <- if (length(input$filter_campus) > 0) input$filter_campus[[1]] else "Sede e Park"
+    current_campus <- if (nzchar(input$filter_campus %||% "")) input$filter_campus else "Park"
     showModal(modalDialog(
       title = "Salvar busca atual",
       textInput("save_search_name", "Nome da busca", value = paste0("Busca ", format(Sys.time(), "%d/%m %H:%M"))),
-      selectInput("save_search_campus", "Unidade do Ecossistema associada", choices = c("Aeroespacial", "Sertão", "Mar", "Digital", "Sede e Park", "Startups", "Universidade"), selected = current_campus),
+      selectInput("save_search_campus", "Unidade do Ecossistema associada", choices = ECO_ORDER, selected = current_campus),
       checkboxInput("save_search_alert", "Preparar alerta semanal", value = TRUE),
       footer = tagList(modalButton("Cancelar"), actionButton("confirm_save_search", "Salvar", class = "btn-primary"))
     ))
@@ -1993,7 +2059,10 @@ server <- function(input, output, session) {
 
   observeEvent(input$confirm_save_search, {
     req(conn)
-    payload <- jsonlite::toJSON(rv$advanced_filters, auto_unbox = TRUE, null = "null")
+    payload <- jsonlite::toJSON(
+      list(adv = rv$v12_adv_payload, campus = input$filter_campus %||% "", fin = input$filter_funder %||% "", abr = input$region_filter %||% ""),
+      auto_unbox = TRUE, null = "null"
+    )
     save_named_search(
       conn,
       input$save_search_name %||% "Busca sem nome",
@@ -2004,7 +2073,101 @@ server <- function(input, output, session) {
     )
     removeModal()
     refresh_data()
-    showNotification("Busca salva com sucesso.", type = "message")
+    session$sendCustomMessage("radar_toast", list(message = "Busca salva em Administração · Buscas salvas"))
+  })
+
+  # Navegação e interações v12
+  observeEvent(input$v12_nav, {
+    req(rv$user)
+    p <- input$v12_nav
+    req(is.list(p) && nzchar(p$main %||% ""))
+    unit <- if (nzchar(p$unit %||% "")) p$unit else NULL
+    sub <- if (nzchar(p$sub %||% "")) p$sub else p$main
+    navigate_v12(p$main, sub, unit = unit, from_vg = FALSE, scroll_top = TRUE)
+  })
+
+  observeEvent(input$btn_hero_explore, {
+    req(rv$user)
+    navigate_v12("op", "op", scroll_top = TRUE)
+  })
+
+  observeEvent(input$v12_chamadas_ver_todas, {
+    req(rv$user)
+    navigate_v12("op", "op", scroll_top = TRUE)
+  })
+
+  observeEvent(input$v12_goto_cat_tip, {
+    req(rv$user)
+    navigate_v12("adm", "cat", scroll_top = TRUE)
+  })
+
+  observeEvent(input$v12_radar_unit_jump, {
+    req(rv$user)
+    u <- input$v12_radar_unit_jump$unit %||% ""
+    req(u %in% ECO_ORDER)
+    from_vg <- identical(rv$v12_main, "vg")
+    navigate_v12("op", paste0("c:", u), unit = u, from_vg = from_vg, scroll_top = TRUE)
+  })
+
+  observeEvent(input$v12_back_vg, {
+    req(rv$user)
+    navigate_v12("vg", "vg", from_vg = FALSE, scroll_top = TRUE)
+  })
+
+  observeEvent(input$v12_radar_band_sel, {
+    rv$v12_radar_band <- as.character(input$v12_radar_band_sel %||% "")
+  })
+
+  observeEvent(input$v12_radar_band_toggle, {
+    b <- as.character(input$v12_radar_band_toggle$band %||% "")
+    new_val <- if (identical(rv$v12_radar_band, b)) "" else b
+    rv$v12_radar_band <- new_val
+    updateSelectInput(session, "v12_radar_band_sel", selected = new_val)
+  })
+
+  observeEvent(input$v12_radar_abr_toggle, {
+    a <- as.character(input$v12_radar_abr_toggle$abr %||% "")
+    rv$v12_radar_abr <- if (identical(rv$v12_radar_abr, a)) "" else a
+  })
+
+  observeEvent(input$v12_radar_clear, {
+    rv$v12_radar_band <- ""
+    rv$v12_radar_abr <- ""
+    updateSelectInput(session, "v12_radar_band_sel", selected = "")
+  })
+
+  observeEvent(input$v12_btn_track_toggle, {
+    req(rv$user)
+    rv$v12_track_only <- !isTRUE(rv$v12_track_only)
+    if (isTRUE(rv$v12_track_only) && identical(input$filter_status %||% "", "aberto")) {
+      updateSelectInput(session, "filter_status", selected = "")
+    }
+    if (!identical(rv$v12_main, "op")) navigate_v12("op", "op", scroll_top = TRUE)
+  })
+
+  observeEvent(input$v12_open_detail, {
+    req(rv$user)
+    id <- as.character(input$v12_open_detail$id %||% "")
+    req(nzchar(id))
+    rv$v12_drawer_id <- id
+    rv$selected_tracked_id <- id
+    session$sendCustomMessage("radar_open_drawer", list())
+  })
+
+  observeEvent(input$v12_toggle_star, {
+    req(rv$user)
+    req(conn)
+    id <- as.character(input$v12_toggle_star$id %||% "")
+    req(nzchar(id))
+    tracked_ids <- if (nrow(rv$tracked) > 0 && "id_oportunidade" %in% names(rv$tracked)) as.character(rv$tracked$id_oportunidade) else character()
+    if (id %in% tracked_ids) {
+      delete_tracked_opportunity(conn, id)
+      session$sendCustomMessage("radar_toast", list(message = "Deixou de acompanhar"))
+    } else {
+      track_opportunity(conn, id, status_usuario = "acompanhando", observacoes = "")
+      session$sendCustomMessage("radar_toast", list(message = "Oportunidade acompanhada"))
+    }
+    rv$tracked <- tibble::as_tibble(db_qry(conn, "SELECT * FROM editais_rastreados"))
   })
 
   observeEvent(input$btn_collect_official, {
@@ -2197,12 +2360,15 @@ server <- function(input, output, session) {
     bg_proc_ref <<- rv$bg_process
   })
 
-  # Deriva status operacional uma única vez quando a base é carregada/atualizada
+  # Deriva status operacional e campi canônicos uma única vez quando a base é carregada/atualizada
   opportunities_prepared <- reactive({
     req(rv$user)
     df <- rv$opportunities
     if (nrow(df) == 0) return(df)
     df$derived_status <- derive_status_df(df)
+    eco_list <- row_eco_units(df)
+    df$eco_units_col <- I(eco_list)
+    df$campi_display <- vapply(eco_list, function(v) paste(v, collapse = ", "), character(1))
     df
   })
 
@@ -2214,19 +2380,163 @@ server <- function(input, output, session) {
     if (nzchar(query)) {
       df <- tryCatch(apply_boolean_search(df, query, text_cols = c("titulo", "subtitulo", "descricao_resumida", "descricao_completa", "palavras_chave", "area_tematica", "elegibilidade")), error = function(e) df)
     }
-    df <- tryCatch(apply_structured_filters(df, rv$advanced_filters), error = function(e) {
-      message("[UI] erro apply_structured_filters: ", conditionMessage(e)); df
-    })
-    tryCatch(compute_adherence_score(df, conn, query, signature = interest_sig()), error = function(e) {
+    df <- tryCatch(compute_adherence_score(df, conn, query, signature = interest_sig()), error = function(e) {
       message("[UI] erro compute_adherence_score: ", conditionMessage(e))
       if (!"score_aderencia" %in% names(df)) df$score_aderencia <- 0
       df
     })
+    df
   })
 
-  # Resultados com TODOS os filtros do sidebar, exceto o filtro de Campi.
-  # Usado pelas abas temáticas (Mar, Sertão, Aeroespacial, Digital, Park, Startups)
-  # para que "Status do Edital", "Financiador", "Tipo" e "Região" também valham nelas.
+  # Base de oportunidades abertas + elegíveis (usada pelo Radar v12 e Hero)
+  v12_open_eligible_base <- reactive({
+    df <- base_results()
+    if (is.null(df) || nrow(df) == 0L) return(tibble::tibble())
+    keep <- df$derived_status %in% c("aberto", "encerrando") &
+      isTRUE_vec(df$elegivel) &
+      !isTRUE_vec(df$tipo_contratacao_servico)
+    df[keep, , drop = FALSE]
+  })
+
+  isTRUE_vec <- function(x) {
+    !is.na(x) & as.logical(x)
+  }
+
+  apply_sidebar_filters <- function(df, include_campus = TRUE) {
+    if (nrow(df) == 0L) return(df)
+    if (!"derived_status" %in% names(df) || length(df$derived_status) != nrow(df)) {
+      df$derived_status <- derive_status_df(df)
+    }
+
+    # Abrangência geográfica por nível (Bahia, Brasil inclui Bahia, Internacional)
+    abr_sel <- as.character(input$region_filter %||% "")
+    if (nzchar(abr_sel) && !identical(abr_sel, "Todas")) {
+      if (identical(abr_sel, "BA")) {
+        df <- df[df$abrangencia_nivel == "Bahia", , drop = FALSE]
+      } else if (identical(abr_sel, "BR")) {
+        df <- df[df$abrangencia_nivel %in% c("Bahia", "Brasil"), , drop = FALSE]
+      } else if (identical(abr_sel, "INT")) {
+        df <- df[df$abrangencia_nivel == "Internacional", , drop = FALSE]
+      }
+    }
+
+    # Unidade / Campus do Ecossistema
+    if (isTRUE(include_campus)) {
+      sel_eco <- as.character(input$filter_campus %||% "")
+      sel_eco <- sel_eco[nzchar(sel_eco) & sel_eco != "Todos"]
+      if (length(sel_eco) > 0L && "eco_units_col" %in% names(df)) {
+        keep_eco <- vapply(df$eco_units_col, function(u) any(sel_eco %in% u), logical(1))
+        df <- df[keep_eco, , drop = FALSE]
+      }
+    }
+
+    # Instituição financiadora (padronizada + fallback legado)
+    sel_fin <- as.character(input$filter_funder %||% "")
+    sel_fin <- sel_fin[nzchar(sel_fin)]
+    if (length(sel_fin) > 0L && nrow(df) > 0L) {
+      df <- df[df$entidade_std %in% sel_fin | df$entidade %in% sel_fin, , drop = FALSE]
+    }
+
+    # Situação da oportunidade
+    sel_stat <- as.character(input$filter_status %||% "")
+    sel_stat <- sel_stat[nzchar(sel_stat)]
+    if (length(sel_stat) > 0L && nrow(df) > 0L) {
+      sel_s <- tolower(gsub(" ", "_", sel_stat))
+      targets <- character()
+      if ("aberto" %in% sel_s) targets <- c(targets, "aberto", "encerrando")
+      if ("desconhecido" %in% sel_s) targets <- c(targets, "desconhecido")
+      if ("encerrado" %in% sel_s) targets <- c(targets, "encerrado")
+      if ("em_breve" %in% sel_s) targets <- c(targets, "em_breve")
+      df <- df[df$derived_status %in% unique(c(targets, sel_s)), , drop = FALSE]
+    }
+
+    # Categoria da oportunidade
+    sel_type <- as.character(input$filter_type %||% "")
+    sel_type <- sel_type[nzchar(sel_type)]
+    if (length(sel_type) > 0L && nrow(df) > 0L) {
+      df <- df[df$tipo_oportunidade %in% sel_type, , drop = FALSE]
+    }
+
+    # Categoria de pesquisa
+    sel_cp <- as.character(input$filter_cat_pesq %||% "")
+    if (nzchar(sel_cp) && nrow(df) > 0L) {
+      df <- df[df$categoria_pesquisa == sel_cp, , drop = FALSE]
+    }
+
+    # Filtro de Acompanhadas (Estrela)
+    if (isTRUE(rv$v12_track_only) && nrow(df) > 0L) {
+      tr_ids <- if (nrow(rv$tracked) > 0 && "id_oportunidade" %in% names(rv$tracked)) as.character(rv$tracked$id_oportunidade) else character()
+      df <- df[df$id_registro %in% tr_ids, , drop = FALSE]
+    }
+
+    # Período lateral (Mês / Ano)
+    sel_month <- as.character(input$filter_period_month %||% "todos")
+    sel_year <- as.character(input$filter_period_year %||% "todos")
+    if (nrow(df) > 0L && ((nzchar(sel_month) && !identical(sel_month, "todos")) || (nzchar(sel_year) && !identical(sel_year, "todos")))) {
+      dl_dates <- parse_date_safe(df$data_limite)
+      keep_p <- !is.na(dl_dates)
+      if (!identical(sel_year, "todos")) keep_p <- keep_p & (format(dl_dates, "%Y") == sel_year)
+      if (!identical(sel_month, "todos")) {
+        dl_m <- suppressWarnings(as.character(as.integer(format(dl_dates, "%m"))))
+        keep_p <- keep_p & !is.na(dl_m) & (dl_m == sel_month)
+      }
+      df <- df[keep_p, , drop = FALSE]
+    }
+
+    # Filtros avançados v12 (linhas E/OU + prazo)
+    adv <- rv$v12_adv_payload
+    if (!is.null(adv) && nrow(df) > 0L) {
+      rows_list <- adv$rows
+      if (is.list(rows_list) && length(rows_list) > 0L) {
+        comb_result <- NULL
+        for (rw in rows_list) {
+          terms <- tolower(normalize_text(trimws(unlist(rw$v %||% list()))))
+          terms <- terms[nzchar(terms)]
+          if (length(terms) == 0L) next
+          fld <- as.character(rw$f %||% "Palavras-chave e temas")
+          hay <- switch(fld,
+            "Título" = df$titulo,
+            "Instituição financiadora" = paste(df$entidade_std, df$entidade),
+            "Tipo de oportunidade" = df$tipo_oportunidade,
+            "País ou abrangência" = df$abrangencia_display,
+            "Campus" = df$campi_display,
+            paste(df$titulo, df$objeto_display, df$campi_display, df$palavras_chave, df$area_tematica)
+          )
+          hay_norm <- tolower(normalize_text(as.character(hay %||% "")))
+          row_match <- Reduce(`|`, lapply(terms, function(tm) grepl(tm, hay_norm, fixed = TRUE)))
+          comb_result <- if (is.null(comb_result)) row_match else if (identical(rw$op, "OU")) (comb_result | row_match) else (comb_result & row_match)
+        }
+        if (!is.null(comb_result)) df <- df[comb_result, , drop = FALSE]
+      }
+      pz <- as.character(adv$prazo %||% "")
+      if (nzchar(pz) && nrow(df) > 0L) {
+        if (identical(pz, "per")) {
+          d_de <- parse_date_safe(adv$de %||% "")
+          d_ate <- parse_date_safe(adv$ate %||% "")
+          d_dl <- parse_date_safe(df$data_limite)
+          ok <- !is.na(d_dl)
+          if (!is.na(d_de)) ok <- ok & (d_dl >= d_de)
+          if (!is.na(d_ate)) ok <- ok & (d_dl <= d_ate)
+          df <- df[ok, , drop = FALSE]
+        } else {
+          n_dias <- suppressWarnings(as.integer(pz))
+          if (!is.na(n_dias)) {
+            dias_v <- deadline_days_remaining(df$data_limite)
+            df <- df[!is.na(dias_v) & dias_v >= 0L & dias_v <= n_dias, , drop = FALSE]
+          }
+        }
+      }
+    }
+
+    if (nrow(df) == 0L) return(df)
+    has_query <- nzchar(trimws(rv$current_query %||% ""))
+    if (has_query) {
+      dplyr::arrange(df, status_sort_rank(derived_status), dplyr::desc(score_aderencia), date_sort_key_ymd(data_limite))
+    } else {
+      dplyr::arrange(df, status_sort_rank(derived_status), date_sort_key_ymd(data_limite), dplyr::desc(score_aderencia))
+    }
+  }
+
   sidebar_filtered_results <- reactive({
     if (is.null(rv$user)) return(tibble::tibble())
     df <- base_results()
@@ -2241,114 +2551,43 @@ server <- function(input, output, session) {
     apply_sidebar_filters(df, include_campus = TRUE)
   })
 
-  apply_sidebar_filters <- function(df, include_campus = TRUE) {
-    
-    # Status derivado em renderização (BUG-01): calcula apenas se ainda não derivado em opportunities_prepared()
-    if (!"derived_status" %in% names(df) || length(df$derived_status) != nrow(df)) {
-      df$derived_status <- derive_status_df(df)
-    }
-
-    # Filtro regional: Brasileiras / Europeias / Demais regiões / Todas
-    df <- df[region_matches(df$pais_origem, input$region_filter), , drop = FALSE]
-
-    # Filtros Rápidos do Sidebar
-    if (isTRUE(include_campus) && length(input$filter_campus) > 0 && !"Todos" %in% input$filter_campus) {
-      sel_campi <- input$filter_campus
-      mask <- campus_match_mask(df, sel_campi)
-      # Campi sem lista oficial de palavras-chave (Sede e Park, Startups): mantém a busca textual pelo nome
-      sem_query <- setdiff(sel_campi, names(CAMPUS_SEARCH_QUERIES))
-      if (length(sem_query)) {
-        comb_text <- paste(df$campus %||% "", df$titulo %||% "", df$descricao_resumida %||% "", df$area_tematica %||% "", df$palavras_chave %||% "")
-        for (sc in sem_query) mask <- mask | grepl(sc, comb_text, ignore.case = TRUE)
-      }
-      df <- df[mask, , drop = FALSE]
-    }
-    if (length(input$filter_funder) > 0) {
-      df <- df |> dplyr::filter(entidade %in% input$filter_funder)
-    }
-    if (length(input$filter_status) > 0) {
-      sel_status <- tolower(gsub(" ", "_", input$filter_status))
-      target_statuses <- character()
-      if ("aberto" %in% sel_status) target_statuses <- c(target_statuses, "aberto", "encerrando")
-      if ("desconhecido" %in% sel_status) target_statuses <- c(target_statuses, "desconhecido")
-      if ("encerrado" %in% sel_status) target_statuses <- c(target_statuses, "encerrado")
-      if ("em_breve" %in% sel_status) target_statuses <- c(target_statuses, "em_breve")
-      target_statuses <- unique(c(target_statuses, sel_status))
-      df <- df |> dplyr::filter(derived_status %in% target_statuses)
-    }
-    if (length(input$filter_type) > 0) {
-      df <- df |> dplyr::filter(tipo_oportunidade %in% input$filter_type)
-    }
-
-    # Filtro de Período (Mês / Ano a partir de 2020 sobre Data-limite)
-    sel_month <- as.character(input$filter_period_month %||% "todos")
-    sel_year <- as.character(input$filter_period_year %||% "todos")
-    if ((nzchar(sel_month) && !identical(sel_month, "todos")) ||
-        (nzchar(sel_year) && !identical(sel_year, "todos"))) {
-      dl_dates <- parse_date_safe(df$data_limite)
-      keep_period <- !is.na(dl_dates)
-      if (!identical(sel_year, "todos")) {
-        keep_period <- keep_period & (format(dl_dates, "%Y") == sel_year)
-      }
-      if (!identical(sel_month, "todos")) {
-        dl_m <- suppressWarnings(as.character(as.integer(format(dl_dates, "%m"))))
-        keep_period <- keep_period & !is.na(dl_m) & (dl_m == sel_month)
-      }
-      df <- df[keep_period, , drop = FALSE]
-    }
-
-    has_query <- nzchar(trimws(rv$current_query %||% ""))
-    if (has_query) {
-      dplyr::arrange(df, status_sort_rank(derived_status), dplyr::desc(score_aderencia), date_sort_key_ymd(data_limite))
-    } else {
-      dplyr::arrange(df, status_sort_rank(derived_status), date_sort_key_ymd(data_limite), dplyr::desc(score_aderencia))
-    }
-  }
-
-  # Atualizador dinâmico de escolhas dos filtros no sidebar (blindado contra loops de reatividade)
-  observeEvent(rv$opportunities, {
+  # Atualiza opções dos filtros laterais incluindo categorias customizadas
+  observe({
     opps <- rv$opportunities
     req(nrow(opps) > 0)
-    
-    # Ecossistema SENAI CIMATEC
-    campus_choices <- c(
-      "🚀 Aeroespacial" = "Aeroespacial",
-      "🌾 Sertão" = "Sertão",
-      "🌊 Mar" = "Mar",
-      "💻 Digital" = "Digital",
-      "<img src='logos/logo.png' height='14px' style='vertical-align: middle; margin-right: 4px;'> Sede e Park" = "Sede e Park",
-      "💡 Startups" = "Startups",
-      "🎓 Universidade" = "Universidade"
-    )
-    updateSelectizeInput(session, "filter_campus", choices = campus_choices, selected = isolate(input$filter_campus))
+    custom <- rv$user_categories
+    extra_op <- if (nrow(custom) > 0) custom$nome[custom$tipo == "oportunidade"] else character()
+    extra_pesq <- if (nrow(custom) > 0) custom$nome[custom$tipo == "pesquisa"] else character()
 
-    # Instituição financiadora
-    funder_choices <- sort(unique(opps$entidade))
-    updateSelectizeInput(session, "filter_funder", choices = funder_choices, selected = isolate(input$filter_funder))
-    
-    # Situação da oportunidade
-    status_display <- c(
-      "Abertos" = "aberto",
-      "Em breve" = "em_breve",
-      "Desconhecidos" = "desconhecido",
-      "Encerrados" = "encerrado"
-    )
-    updateSelectizeInput(session, "filter_status", choices = status_display, selected = isolate(input$filter_status))
-    
-    # Categoria da oportunidade
+    funder_vals <- sort(unique(opps$entidade_std[nzchar(opps$entidade_std)]))
+    funder_choices <- c("Todas as instituições" = "", stats::setNames(funder_vals, funder_vals))
+    updateSelectInput(session, "filter_funder", choices = funder_choices, selected = isolate(input$filter_funder %||% ""))
+
     present_types <- unique(opps$tipo_oportunidade[!is.na(opps$tipo_oportunidade) & opps$tipo_oportunidade != ""])
-    type_choices <- c(intersect(TIPOS_OPORTUNIDADE, present_types), sort(setdiff(present_types, TIPOS_OPORTUNIDADE)))
-    updateSelectizeInput(session, "filter_type", choices = type_choices, selected = isolate(input$filter_type))
-  }, ignoreNULL = TRUE)
+    all_types <- sort(unique(c(intersect(TIPOS_OPORTUNIDADE, present_types), present_types, extra_op)))
+    type_choices <- c("Todas as categorias" = "", stats::setNames(all_types, all_types))
+    updateSelectInput(session, "filter_type", choices = type_choices, selected = isolate(input$filter_type %||% ""))
 
-  # Evento para limpar todos os filtros rápidos do sidebar
+    base_pesq <- c(
+      "Financiamento de atividades acadêmicas",
+      "Colaboração internacional em projetos de pesquisa",
+      "Contratação de serviço"
+    )
+    all_pesq <- unique(c(base_pesq, extra_pesq))
+    pesq_choices <- c("Todas" = "", stats::setNames(all_pesq, all_pesq))
+    updateSelectInput(session, "filter_cat_pesq", choices = pesq_choices, selected = isolate(input$filter_cat_pesq %||% ""))
+  })
+
+  # Restaurar filtros laterais: retorna sempre ao padrão Situação = Aberto
   observeEvent(input$btn_clear_filters, {
-    updateSelectizeInput(session, "filter_campus", selected = character(0))
-    updateSelectizeInput(session, "filter_status", selected = character(0))
-    updateSelectizeInput(session, "filter_funder", selected = character(0))
-    updateSelectizeInput(session, "filter_type", selected = character(0))
+    updateSelectInput(session, "filter_campus", selected = "")
+    updateSelectInput(session, "filter_funder", selected = "")
+    updateSelectInput(session, "filter_status", selected = "aberto")
+    updateSelectInput(session, "filter_type", selected = "")
+    updateSelectInput(session, "filter_cat_pesq", selected = "")
     updateSelectInput(session, "filter_period_month", selected = "todos")
     updateSelectInput(session, "filter_period_year", selected = "todos")
+    session$sendCustomMessage("radar_toast", list(message = "Filtros restaurados: só oportunidades abertas"))
   })
 
   # ==============================================================================
@@ -2430,7 +2669,7 @@ server <- function(input, output, session) {
 
   observeEvent(input$btn_goto_oportunidades, {
     req(rv$user)
-    bslib::nav_select(id = "main_tabs", selected = "oportunidades", session = session)
+    navigate_v12("op", "op", scroll_top = TRUE)
   }, ignoreInit = TRUE)
 
   observeEvent(input$btn_do_generate_report, {
@@ -2610,79 +2849,40 @@ server <- function(input, output, session) {
   )
 
 
-  # Renderizador de status persistente no header da aplicação (inclui autenticação e perfil)
-  output$header_status <- renderUI({
+  # Badge de usuário no cabeçalho único
+  output$v12_user_badge_ui <- renderUI({
     req(rv$user)
-    render_header_user_bar(
-      user = rv$user,
-      is_dev = rv$is_dev_diretoria,
-      drive_status = rv$drive_status,
-      scraping_status = progress_rv$status
+    em <- as.character(rv$user$email %||% "usuario@fieb.org.br")
+    role_lbl <- get_user_role_label(rv$user, rv$is_dev_diretoria, conn = conn)
+    tags$span(
+      class = "ubox",
+      tags$i(class = "fa-solid fa-user"),
+      tags$span(class = "u", em),
+      tags$span(class = "r", role_lbl)
     )
   })
-  outputOptions(output, "header_status", suspendWhenHidden = FALSE)
+  outputOptions(output, "v12_user_badge_ui", suspendWhenHidden = FALSE)
+
+  output$v12_track_btn_ui <- renderUI({
+    req(rv$user)
+    n_tr <- if (nrow(rv$tracked) > 0 && "id_oportunidade" %in% names(rv$tracked)) {
+      sum(rv$tracked$id_oportunidade %in% rv$opportunities$id_registro)
+    } else 0L
+    actionButton(
+      "v12_btn_track_toggle",
+      sprintf("★ Acompanhadas (%s)", format_br_number(n_tr)),
+      class = if (isTRUE(rv$v12_track_only)) "b on" else "b"
+    )
+  })
+  outputOptions(output, "v12_track_btn_ui", suspendWhenHidden = FALSE)
 
   # Botão Atualizar Base (exclusivo para desenvolvedores / diretoria)
   output$btn_collect_container <- renderUI({
     if (isTRUE(rv$is_dev_diretoria)) {
-      actionButton("btn_collect_official", "Atualizar base", class = "btn-success", icon = icon("sync"))
+      actionButton("btn_collect_official", "Atualizar base", class = "b p", icon = icon("sync"))
     } else {
       NULL
     }
-  })
-
-  # Clique no status do header abre o modal se houver coleta rodando
-  observeEvent(input$click_header_status, {
-    if (progress_rv$status == "running" || progress_rv$status == "done" || progress_rv$status == "error") {
-      show_progress_modal()
-    } else {
-      showNotification("A base está atualizada e conectada ao banco de dados.", type = "message")
-    }
-  })
-
-  # Exibe modal informativo de sintaxe de busca
-  observeEvent(input$click_search_help, {
-    showModal(modalDialog(
-      title = span(style = "font-weight: bold; color: #004691; display: flex; align-items: center; gap: 6px;", 
-                   tags$i(class = "fa fa-lightbulb text-warning"), "Guia de Busca Booleana"),
-      easyClose = TRUE,
-      p("A barra de busca suporta termos e expressões complexas utilizando operadores booleanos:"),
-      tags$ul(
-        tags$li(tags$strong("AND:"), " Ambos os termos devem estar presentes. Ex: ", tags$code("saúde AND tecnologia")),
-        tags$li(tags$strong("OR:"), " Pelo menos um dos termos deve estar presente. Ex: ", tags$code("computação OR eletrônica")),
-        tags$li(tags$strong("NOT:"), " Exclui termos indesejados. Ex: ", tags$code("inovação NOT veterinária")),
-        tags$li(tags$strong("Aspas (\" \"):"), " Busca exata. Ex: ", tags$code("\"inteligência artificial\"")),
-        tags$li(tags$strong("Parênteses (( )):"), " Organiza a prioridade. Ex: ", tags$code("(sensores OR robótica) AND saúde"))
-      ),
-      p(style = "color: #64748b; font-size: 0.85rem; margin-top: 10px;", "Aviso: Operadores lógicos (AND, OR, NOT) devem ser escritos em maiúsculo."),
-      footer = modalButton("Entendi")
-    ))
-  })
-
-  output$total_editais <- renderText({
-    if (is.null(rv$user)) return("—")
-    as.character(nrow(filtered_results()))
-  })
-  output$total_fontes <- renderText({
-    if (is.null(rv$user)) return("—")
-    df <- filtered_results()
-    if (nrow(df) == 0 || !"entidade" %in% names(df)) "0" else as.character(dplyr::n_distinct(df$entidade))
-  })
-  output$total_urgentes <- renderText({
-    if (is.null(rv$user)) return("—")
-    df <- filtered_results()
-    if (nrow(df) == 0 || !"data_limite" %in% names(df)) "0" else as.character(count_urgent_status(df$data_limite, df$data_abertura, df$texto_bruto))
-  })
-  output$ultima_coleta <- renderText({
-    if (is.null(rv$user)) return("—")
-    dates_logs <- if (nrow(rv$logs) > 0 && "data_execucao" %in% names(rv$logs)) parse_datetime_safe(rv$logs$data_execucao) else as.POSIXct(character())
-    dates_opps <- if (nrow(rv$opportunities) > 0 && "data_hora_coleta" %in% names(rv$opportunities)) parse_datetime_safe(rv$opportunities$data_hora_coleta) else as.POSIXct(character())
-    all_dates <- c(dates_logs, dates_opps)
-    all_dates <- all_dates[!is.na(all_dates)]
-    if (length(all_dates) == 0) return("-")
-    latest <- max(all_dates, na.rm = TRUE)
-    if (!is.finite(as.numeric(latest))) return("-")
-    format(latest, "%d/%m/%Y %H:%M")
   })
 
   output$collection_status_ui <- renderUI({
@@ -2692,7 +2892,7 @@ server <- function(input, output, session) {
     inserted <- summary$inserted_now %||% NULL
     total <- summary$n_records %||% NULL
     detail <- if (!is.null(inserted) && !is.null(total)) {
-      sprintf("%s — %s novos nesta rodada | %s totais na base", msg, inserted, total)
+      sprintf("%s | %s novos nesta rodada | %s totais na base", msg, inserted, total)
     } else {
       msg
     }
@@ -2710,90 +2910,193 @@ server <- function(input, output, session) {
     tags$div(class = "mini-kpi", h5("Exportação"), p(msg), if (length(warn) > 0) tags$small(style = "color:#a15c00; display:block;", paste(warn, collapse = " | ")))
   })
 
-  # ─── SERVIDOR: Aba Visão Geral ─────────────────────────────────────────────
-  output$overview_campus_plot <- renderPlotly({
-    req(rv$user)
-    df <- sidebar_filtered_results()
-    units <- c("Aeroespacial", "Sertão", "Mar", "Digital", "Sede e Park", "Startups", "Universidade")
-    search_txt_pre <- if (nrow(df) > 0L) build_search_text(df, text_cols = c("titulo", "subtitulo", "descricao_resumida", "palavras_chave", "area_tematica")) else character()
-    counts <- vapply(units, function(u) {
-      if (nrow(df) == 0L) return(0L)
-      sum(campus_match_mask(df, u, search_txt = search_txt_pre), na.rm = TRUE)
-    }, integer(1))
-    plot_df <- tibble::tibble(
-      Unidade = factor(units, levels = rev(units)),
-      Oportunidades = counts
-    )
-    p <- ggplot2::ggplot(plot_df, ggplot2::aes(x = Unidade, y = Oportunidades)) +
-      ggplot2::geom_col(fill = "#004691", width = 0.65) +
-      ggplot2::coord_flip() +
-      ggplot2::theme_minimal(base_size = 11) +
-      ggplot2::labs(x = NULL, y = "Oportunidades")
-    plotly::ggplotly(p) |> plotly::layout(margin = list(l = 10, r = 15, t = 10, b = 30))
+  # Helper para timestamp mais recente da base (Visão Geral & Rodapés)
+  v12_last_update_str <- reactive({
+    dates_logs <- if (nrow(rv$logs) > 0 && "data_execucao" %in% names(rv$logs)) parse_datetime_safe(rv$logs$data_execucao) else as.POSIXct(character())
+    dates_opps <- if (nrow(rv$opportunities) > 0 && "data_hora_coleta" %in% names(rv$opportunities)) parse_datetime_safe(rv$opportunities$data_hora_coleta) else as.POSIXct(character())
+    all_dates <- c(dates_logs, dates_opps)
+    all_dates <- all_dates[!is.na(all_dates)]
+    if (length(all_dates) == 0) return(format(Sys.time(), "%d/%m/%Y, às %H:%M"))
+    latest <- max(all_dates, na.rm = TRUE)
+    if (!is.finite(as.numeric(latest))) return(format(Sys.time(), "%d/%m/%Y, às %H:%M"))
+    format(latest, "%d/%m/%Y, às %H:%M")
   })
 
-  output$overview_status_plot <- renderPlotly({
+  # ─── SERVIDOR: Aba Visão Geral (Hero + Ticker + Radar + Chamadas) ─────────
+  output$v12_hero_ui <- renderUI({
     req(rv$user)
-    df <- filtered_results()
-    if (nrow(df) == 0L) {
-      plot_df <- tibble::tibble(Situacao = "Sem registros", N = 0L)
+    df <- opportunities_prepared()
+    ab <- if (nrow(df) > 0L) df[df$derived_status %in% c("aberto", "encerrando"), , drop = FALSE] else df
+    n_ab <- nrow(ab)
+    urg <- if (nrow(ab) > 0L) sum(!is.na(deadline_days_remaining(ab$data_limite)) & deadline_days_remaining(ab$data_limite) <= 14L & deadline_days_remaining(ab$data_limite) >= 0L) else 0L
+    n_src <- if (nrow(rv$sources) > 0L) nrow(rv$sources) else length(unique(df$entidade_std))
+    vals <- suppressWarnings(as.numeric(ab$valor_num %||% NA_real_))
+    vals <- vals[!is.na(vals) & is.finite(vals) & vals > 0]
+    val_html <- if (length(vals) > 0L) {
+      tags$div(class = "n", style = "font-size:28px;line-height:40px", format_valor_display(sum(vals)))
     } else {
-      plot_df <- df |>
-        dplyr::mutate(Situacao = status_display_label(derived_status)) |>
-        dplyr::count(Situacao, sort = TRUE, name = "N")
+      tags$div(class = "n na", "Não informado")
     }
-    p <- ggplot2::ggplot(plot_df, ggplot2::aes(x = reorder(Situacao, N), y = N)) +
-      ggplot2::geom_col(fill = "#2563eb", width = 0.6) +
-      ggplot2::coord_flip() +
-      ggplot2::theme_minimal(base_size = 11) +
-      ggplot2::labs(x = NULL, y = "Quantidade")
-    plotly::ggplotly(p) |> plotly::layout(margin = list(l = 10, r = 15, t = 10, b = 30))
-  })
-
-  output$overview_highlights_ui <- renderUI({
-    req(rv$user)
-    df <- filtered_results()
-    if (nrow(df) == 0L) {
-      return(tags$p(style = "color: #64748b; margin: 0;", "Nenhuma oportunidade encontrada para os filtros atuais."))
-    }
-    open_df <- df |> dplyr::filter(derived_status %in% c("aberto", "encerrando"))
-    if (nrow(open_df) == 0L) open_df <- df
-    open_df <- open_df |>
-      dplyr::arrange(
-        dplyr::desc(derived_status == "encerrando"),
-        dplyr::desc(score_aderencia),
-        date_sort_key_ymd(data_limite)
-      ) |>
-      dplyr::slice_head(n = 6L)
-
-    items_ui <- lapply(seq_len(nrow(open_df)), function(i) {
-      r <- open_df[i, ]
-      is_urg <- identical(r$derived_status[[1L]], "encerrando")
-      sc <- round(pmax(pmin(suppressWarnings(as.numeric(r$score_aderencia[[1L]] %||% 0)), 100), 0))
-      band <- adherence_band_info(sc)
-      dl_txt <- format_date_br(r$data_limite[[1L]])
+    tags$section(
+      class = "hero",
       tags$div(
-        class = paste("overview-highlight-item", if (is_urg) "is-urgent" else ""),
+        tags$div(class = "eb", "INTELIGÊNCIA EM FOMENTO · NEI · SENAI CIMATEC"),
+        tags$h2("RADAR DA INOVAÇÃO"),
+        tags$div(class = "hsub", "Plataforma piloto de prospecção de oportunidades de financiamento de atividades acadêmicas e de colaboração internacional em projetos de pesquisa para o ecossistema SENAI CIMATEC."),
+        tags$div(class = "upd", sprintf("Base atualizada em %s.", v12_last_update_str())),
+        actionButton("btn_hero_explore", "EXPLORAR OPORTUNIDADES →", class = "cta")
+      ),
+      tags$div(
+        class = "hk",
         tags$div(
-          style = "min-width: 0; flex: 1;",
-          tags$div(style = "font-weight: 700; color: #0f172a; font-size: 0.92rem;", stringr::str_trunc(r$titulo[[1L]], 110)),
-          tags$div(
-            style = "font-size: 0.8rem; color: #475569; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;",
-            tags$span(tags$strong("Instituição: "), r$entidade[[1L]]),
-            tags$span(tags$strong("Data-limite: "), dl_txt),
-            tags$span(class = paste("status-badge adherence-level-pill", band$badge_cls[[1L]]),
-                      sprintf("Aderência %s%% (%s)", sc, band$level[[1L]])),
-            if (is_urg) tags$span(class = "deadline-urgent-pill", tags$i(class = "fa fa-clock"), "Prazo próximo")
-          )
+          tags$div(class = "n", format_br_number(n_ab)),
+          tags$div(class = "l", "Oportunidades abertas"),
+          tags$div(class = "s", "Com prazo ativo para submissão")
         ),
         tags$div(
-          style = "flex-shrink: 0;",
-          HTML(make_actions_html(r$id_registro[[1L]]))
+          class = "w",
+          tags$div(class = "n", format_br_number(urg)),
+          tags$div(class = "l", "Vencem em 14 dias"),
+          tags$div(class = "s", "Chamadas com prazo imediato")
+        ),
+        tags$div(
+          tags$div(class = "n", format_br_number(n_src)),
+          tags$div(class = "l", "Agências monitoradas"),
+          tags$div(class = "s", "Fundações, governo federal e internacionais")
+        ),
+        tags$div(
+          val_html,
+          tags$div(class = "l", "Valor disponível"),
+          tags$div(class = "s", if (length(vals) > 0L) "Soma dos editais com valor informado" else "Campo a coletar")
         )
       )
-    })
-    tags$div(class = "overview-highlight-list", items_ui)
+    )
   })
+  outputOptions(output, "v12_hero_ui", suspendWhenHidden = FALSE)
+
+  output$v12_ticker_ui <- renderUI({
+    req(rv$user)
+    df <- v12_open_eligible_base()
+    if (nrow(df) == 0L) {
+      inner <- tags$span("Nenhuma chamada aberta elegível no momento")
+    } else {
+      dias_v <- deadline_days_remaining(df$data_limite)
+      ord <- order(ifelse(is.na(dias_v), 99999L, dias_v))
+      df_s <- df[ord, , drop = FALSE]
+      spans <- lapply(seq_len(min(nrow(df_s), 40L)), function(i) {
+        r <- df_s[i, ]
+        dl_s <- format_date_ddmmyyyy(r$data_limite[[1L]])
+        dl_short <- if (!identical(dl_s, "Não informado") && nchar(dl_s) >= 5L) substr(dl_s, 1L, 5L) else "a definir"
+        tit_cut <- stringr::str_trunc(r$titulo[[1L]], 78L)
+        tags$span(
+          `data-open-id` = r$id_registro[[1L]],
+          sprintf("%s · %s", r$entidade_std[[1L]], tit_cut),
+          tags$em(paste0("até ", dl_short))
+        )
+      })
+      inner <- c(spans, spans)
+    }
+    tags$div(
+      class = "tick",
+      tags$div(class = "lb", "ABERTAS"),
+      tags$div(class = "vp", tags$div(class = "tr2", inner))
+    )
+  })
+  outputOptions(output, "v12_ticker_ui", suspendWhenHidden = FALSE)
+
+  output$v12_radar_svg_ui <- renderUI({
+    req(rv$user)
+    df <- v12_open_eligible_base()
+    HTML(build_svg_radar_html(df, df$eco_units_col, vf_band = rv$v12_radar_band %||% "", vf_abr = rv$v12_radar_abr %||% ""))
+  })
+  outputOptions(output, "v12_radar_svg_ui", suspendWhenHidden = FALSE)
+
+  output$v12_chamadas_ui <- renderUI({
+    req(rv$user)
+    df <- v12_open_eligible_base()
+    HTML(build_chamadas_abertas_html(df, vf_band = rv$v12_radar_band %||% "", vf_abr = rv$v12_radar_abr %||% ""))
+  })
+  outputOptions(output, "v12_chamadas_ui", suspendWhenHidden = FALSE)
+
+  # 5 KPIs da aba Oportunidades
+  output$v12_op_kpis_ui <- renderUI({
+    req(rv$user)
+    df <- filtered_results()
+    n_tot <- nrow(rv$opportunities)
+    n_filt <- nrow(df)
+    n_ab <- if (n_filt > 0L) sum(df$derived_status %in% c("aberto", "encerrando")) else 0L
+    n_urg <- if (n_filt > 0L) sum(df$derived_status %in% c("aberto", "encerrando") & !is.na(deadline_days_remaining(df$data_limite)) & deadline_days_remaining(df$data_limite) <= 14L & deadline_days_remaining(df$data_limite) >= 0L) else 0L
+    n_fins <- if (n_filt > 0L) length(unique(df$entidade_std)) else 0L
+    vals <- if (n_filt > 0L) suppressWarnings(as.numeric(df$valor_num)) else numeric()
+    vals <- vals[!is.na(vals) & is.finite(vals) & vals > 0]
+    val_el <- if (length(vals) > 0L) tags$div(class = "v", style = "font-size:17px", format_valor_display(sum(vals))) else tags$div(class = "v na", "Não informado")
+    tagList(
+      tags$div(class = "kc", tags$span(class = "ic", tags$i(class = "fa-solid fa-folder-open")), tags$div(tags$div(class = "t", "Oportunidades mapeadas"), tags$div(class = "v", format_br_number(n_filt)), tags$div(class = "s", sprintf("de %s na base", format_br_number(n_tot))))),
+      tags$div(class = "kc", tags$span(class = "ic", tags$i(class = "fa-solid fa-lock-open")), tags$div(tags$div(class = "t", "Editais abertos agora"), tags$div(class = "v", format_br_number(n_ab)), tags$div(class = "s", "com prazo ativo"))),
+      tags$div(class = "kc w", tags$span(class = "ic", tags$i(class = "fa-solid fa-clock")), tags$div(tags$div(class = "t", "Prazos próximos (14 dias)"), tags$div(class = "v", format_br_number(n_urg)), tags$div(class = "s", "requerem ação rápida"))),
+      tags$div(class = "kc", tags$span(class = "ic", tags$i(class = "fa-solid fa-sack-dollar")), tags$div(tags$div(class = "t", "Valor total em fomento"), val_el, tags$div(class = "s", if (length(vals) > 0L) "soma filtrada" else "campo a coletar"))),
+      tags$div(class = "kc", tags$span(class = "ic", tags$i(class = "fa-solid fa-building-columns")), tags$div(tags$div(class = "t", "Instituições envolvidas"), tags$div(class = "v", format_br_number(n_fins)), tags$div(class = "s", "fontes de fomento")))
+    )
+  })
+  outputOptions(output, "v12_op_kpis_ui", suspendWhenHidden = FALSE)
+
+  # Helpers compartilhados de formatação de células v12
+  v12_star_cell_html <- function(ids) {
+    tr_ids <- if (nrow(rv$tracked) > 0 && "id_oportunidade" %in% names(rv$tracked)) as.character(rv$tracked$id_oportunidade) else character()
+    vapply(as.character(ids), function(id) {
+      on <- id %in% tr_ids
+      sprintf('<button type="button" class="star %s" data-star-id="%s" title="%s">★</button>',
+              if (on) "on" else "", htmltools::htmlEscape(id, attribute = TRUE),
+              if (on) "Deixar de acompanhar" else "Acompanhar")
+    }, character(1))
+  }
+
+  v12_ader_cell_html <- function(scores, fallback_lvl = NULL) {
+    vapply(seq_along(scores), function(i) {
+      sc <- suppressWarnings(as.numeric(scores[[i]]))
+      lvl_raw <- if (!is.null(fallback_lvl) && length(fallback_lvl) >= i) fallback_lvl[[i]] else NA_character_
+      niv <- v12_adherence_level(sc, lvl_raw)
+      tg_c <- switch(niv, "Muito alta" = "ma", "Alta" = "a", "Média" = "m", "b")
+      col <- switch(niv, "Muito alta" = "#0b2a5b", "Alta" = "#0b2a5b", "Média" = "#2f5fb3", "#9ca3af")
+      if (!is.na(sc) && is.finite(sc)) {
+        sprintf('<div class="abar"><b>%.0f%%</b><div class="t"><i style="width:%.0f%%;background:%s"></i></div><span class="tg %s">%s</span></div>',
+                sc, pmin(100, pmax(0, sc)), col, tg_c, toupper(niv))
+      } else {
+        sprintf('<span class="tg %s">%s</span>', tg_c, toupper(niv))
+      }
+    }, character(1))
+  }
+
+  v12_prazo_cell_html <- function(dates, statuses) {
+    d_vec <- deadline_days_remaining(dates)
+    vapply(seq_along(dates), function(i) {
+      lz <- deadline_light_html(dates[[i]], statuses[[i]])
+      p_str <- format_date_ddmmyyyy(dates[[i]])
+      d <- d_vec[[i]]
+      if (identical(p_str, "Não informado")) {
+        paste0(lz, '<span class="na">Não informado</span>')
+      } else if (!is.na(d) && d >= 0L && d < 15L && statuses[[i]] %in% c("aberto", "encerrando")) {
+        d_tag <- if (d == 0L) "hoje" else if (d == 1L) "1 dia" else sprintf("%d dias", d)
+        sprintf('<span style="white-space:nowrap">%s%s</span> <span class="tg pz">%s</span>', lz, p_str, d_tag)
+      } else {
+        sprintf('<span style="white-space:nowrap">%s%s</span>', lz, p_str)
+      }
+    }, character(1))
+  }
+
+  v12_sit_cell_html <- function(statuses) {
+    vapply(statuses, function(s) {
+      lbl <- status_display_label(s)
+      cls <- if (s %in% c("aberto", "encerrando")) "ab" else if (s == "encerrado") "en" else "n"
+      sprintf('<span class="tg %s">%s</span>', cls, lbl)
+    }, character(1))
+  }
+
+  v12_cons_cell_html <- function(ids) {
+    vapply(as.character(ids), function(id) {
+      sprintf('<button type="button" class="cons" data-open-id="%s">Consultar</button>', htmltools::htmlEscape(id, attribute = TRUE))
+    }, character(1))
+  }
 
   # ─── SERVIDOR: Tabela de Fontes Monitoradas (Administração) ────────────────
   output$admin_sources_table <- renderDT({
@@ -2819,99 +3122,125 @@ server <- function(input, output, session) {
   output$results_table <- renderDT({
     req(rv$user)
     df <- filtered_results()
-    adh_col <- "Aderência ao CIMATEC <i class='fa fa-info-circle text-info' title='0% a 100%: combinação temática e institucional com o Ecossistema SENAI CIMATEC. Faixas: Baixa (<30%), Média (30%–54%), Alta (>=55%).'></i>"
-    if (nrow(df) == 0) {
+    if (nrow(df) == 0L) {
       shown <- tibble::tibble(
-        ID = character(),
+        ` ` = character(),
         Oportunidade = character(),
-        `Instituição financiadora` = factor(),
+        Tipo = character(),
+        Abrangência = character(),
+        `Prazo de inscrição` = character(),
+        Valor = character(),
+        `Campi aderentes` = character(),
         Aderência = character(),
-        `Data-limite` = character(),
-        Situação = factor(),
-        `Consultar oportunidade` = character()
+        Situação = character(),
+        Consultar = character()
       )
-      names(shown)[4] <- adh_col
     } else {
-      shown <- df |>
-        dplyr::mutate(
-          Aderência_html = vapply(score_aderencia, score_bar_html, character(1)),
-          `Data-limite` = format_deadline_cell_html(data_limite, derived_status),
-          Situação = factor(
-            status_display_label(derived_status),
-            levels = c("Aberto", "Encerrando", "Em breve", "Desconhecido", "Encerrado", "Em julgamento", "Suspenso", "Cancelado")
-          ),
-          `Instituição financiadora` = as.factor(entidade),
-          Oportunidade = stringr::str_trunc(titulo, 90),
-          `Consultar oportunidade` = vapply(id_registro, make_actions_html, character(1))
-        ) |>
-        dplyr::transmute(
-          ID = id_registro,
-          Oportunidade,
-          `Instituição financiadora`,
-          Aderência = Aderência_html,
-          `Data-limite`,
-          Situação,
-          `Consultar oportunidade`
-        )
-      names(shown)[4] <- adh_col
+      shown <- tibble::tibble(
+        ` ` = v12_star_cell_html(df$id_registro),
+        Oportunidade = sprintf(
+          '<b>%s</b><span class="sub2">%s%s</span>',
+          htmltools::htmlEscape(df$titulo),
+          htmltools::htmlEscape(df$entidade_std),
+          ifelse(!isTRUE_vec(df$elegivel), ' · <span style="color:#991b1b">não elegível</span>', '')
+        ),
+        Tipo = htmltools::htmlEscape(ifelse(nzchar(df$tipo_oportunidade %||% ""), df$tipo_oportunidade, "Não informado")),
+        Abrangência = htmltools::htmlEscape(df$abrangencia_display),
+        `Prazo de inscrição` = v12_prazo_cell_html(df$data_limite, df$derived_status),
+        Valor = ifelse(df$valor_display == "Não informado", '<span class="na">Não informado</span>', htmltools::htmlEscape(df$valor_display)),
+        `Campi aderentes` = ifelse(nzchar(df$campi_display), htmltools::htmlEscape(df$campi_display), '<span class="na">A classificar</span>'),
+        Aderência = v12_ader_cell_html(df$score_aderencia),
+        Situação = v12_sit_cell_html(df$derived_status),
+        Consultar = v12_cons_cell_html(df$id_registro)
+      )
     }
-    # Larguras fixas: a tabela mantém a mesma aparência com qualquer filtro
     DT::datatable(
       shown,
       escape = FALSE,
       rownames = FALSE,
-      filter = "none",
-      class = "display compact results-table-fixed",
-      width = "100%",
+      selection = "none",
+      class = "dt display",
       options = list(
         pageLength = 10,
         scrollX = TRUE,
         autoWidth = FALSE,
-        searching = FALSE,
-        language = list(emptyTable = "Nenhuma oportunidade encontrada."),
+        language = list(
+          emptyTable = "Nenhum registro encontrado com os filtros atuais",
+          search = "Pesquisar:",
+          lengthMenu = "Mostrar _MENU_ registros",
+          info = "Mostrando _START_ a _END_ de _TOTAL_ registros",
+          paginate = list(previous = "Anterior", `next` = "Próximo")
+        ),
         columnDefs = list(
-          list(targets = 0, visible = FALSE),
-          list(targets = 1, width = "38%"),
-          list(targets = 2, width = "15%"),
-          list(targets = 3, width = "15%"),
-          list(targets = 4, width = "11%", className = "dt-nowrap"),
-          list(targets = 5, width = "11%", className = "dt-actions"),
-          list(targets = 6, width = "10%", className = "dt-actions"),
-          dt_adherence_column_def(3),
+          list(targets = 0, width = "28px", orderable = FALSE, searchable = FALSE),
+          list(targets = 9, orderable = FALSE, searchable = FALSE),
           dt_prazo_column_def(4),
-          dt_status_column_def(5),
-          list(targets = c(0, 6), searchable = FALSE, orderable = FALSE)
+          dt_adherence_column_def(7),
+          dt_status_column_def(8)
         )
       )
     )
   }, server = FALSE)
+  outputOptions(output, "results_table", suspendWhenHidden = FALSE)
 
-  # Export handlers for results table
-  output$btn_export_xlsx <- downloadHandler(
-    filename = function() {
-      generate_export_filename("relatorio_nei", "xlsx")
-    },
-    content = function(file) {
-      req(rv$user)
-      log_user_access(conn, rv$user, action = "EXPORTAR", details = "Exportação de dados em XLSX")
-      data <- filtered_results()
-      export_data <- prepare_export_data(data)
-      writexl::write_xlsx(export_data, file)
+  # Exportação client-side v12 (CSV, PDF paisagem, Word) respeitando filtros ativos
+  v12_send_table_export <- function(kind, fmt) {
+    req(rv$user)
+    log_user_access(conn, rv$user, action = "EXPORTAR", details = sprintf("Exportação v12 (%s) em %s", kind, toupper(fmt)))
+    upd_rod <- sprintf("Fonte: Radar da Inovação, NEI/SENAI CIMATEC. Base atualizada em %s.", v12_last_update_str())
+    if (identical(kind, "op")) {
+      df <- filtered_results()
+      headers <- c("Oportunidade", "Instituição", "Tipo", "Abrangência", "Prazo de inscrição", "Valor", "Campi aderentes", "Aderência", "Situação")
+      rows <- lapply(seq_len(nrow(df)), function(i) {
+        c(
+          as.character(df$titulo[[i]]),
+          as.character(df$entidade_std[[i]]),
+          as.character(df$tipo_oportunidade[[i]] %||% "Não informado"),
+          as.character(df$abrangencia_display[[i]]),
+          format_date_ddmmyyyy(df$data_limite[[i]]),
+          as.character(df$valor_display[[i]]),
+          as.character(df$campi_display[[i]]),
+          sprintf("%.0f%% (%s)", df$score_aderencia[[i]], v12_adherence_level(df$score_aderencia[[i]])),
+          status_display_label(df$derived_status[[i]])
+        )
+      })
+      tit <- "Oportunidades · Radar da Inovação"
+      fname <- "radar-oportunidades"
+    } else {
+      u <- rv$v12_unit %||% "Mar"
+      df <- v12_unit_filtered_results()
+      headers <- c("Oportunidade", "Instituição financiadora", "Aderência", "Objeto de financiamento", "Valor", "Data-limite", "Situação")
+      rows <- lapply(seq_len(nrow(df)), function(i) {
+        c(
+          as.character(df$titulo[[i]]),
+          as.character(df$entidade_std[[i]]),
+          sprintf("%.0f%% (%s)", df$score_aderencia[[i]], v12_adherence_level(df$score_aderencia[[i]])),
+          as.character(df$objeto_display[[i]]),
+          as.character(df$valor_display[[i]]),
+          format_date_ddmmyyyy(df$data_limite[[i]]),
+          status_display_label(df$derived_status[[i]])
+        )
+      })
+      tit <- sprintf("%s · Radar da Inovação", unit_display_name(u))
+      fname <- paste0("radar-", gsub("[^a-z0-9]+", "-", tolower(chartr("áàâãéêíóôõúç", "aaaaeeiooouc", unit_display_name(u)))))
     }
-  )
+    session$sendCustomMessage("radar_export_payload", list(
+      format = fmt,
+      filename = fname,
+      title = tit,
+      subtitle = sprintf("%d oportunidades com os filtros aplicados. Exportado em %s.", nrow(df), format(Sys.Date(), "%d/%m/%Y")),
+      footer = upd_rod,
+      headers = headers,
+      rows = rows
+    ))
+  }
 
-  output$btn_export_csv <- downloadHandler(
-    filename = function() {
-      generate_export_filename("relatorio_nei", "csv")
-    },
-    content = function(file) {
-      req(rv$user)
-      log_user_access(conn, rv$user, action = "EXPORTAR", details = "Exportação de dados em CSV")
-      data <- filtered_results()
-      export_data <- prepare_export_data(data)
-      write.csv(export_data, file, row.names = FALSE, fileEncoding = "UTF-8")
-    }
-  )
+  observeEvent(input$v12_exp_op_csv, { v12_send_table_export("op", "csv") })
+  observeEvent(input$v12_exp_op_pdf, { v12_send_table_export("op", "pdf") })
+  observeEvent(input$v12_exp_op_doc, { v12_send_table_export("op", "doc") })
+  observeEvent(input$v12_exp_unit_csv, { v12_send_table_export("unit", "csv") })
+  observeEvent(input$v12_exp_unit_pdf, { v12_send_table_export("unit", "pdf") })
+  observeEvent(input$v12_exp_unit_doc, { v12_send_table_export("unit", "doc") })
 
 
   # Modal de detalhes — função única usada por clique, deep-link e retry (MH-04)
@@ -3329,10 +3658,25 @@ server <- function(input, output, session) {
     ))
   }
 
+  # Gaveta lateral de detalhes v12 (Drawer)
+  output$v12_drawer_ui <- renderUI({
+    req(rv$user)
+    id <- rv$v12_drawer_id
+    if (is.null(id) || !nzchar(id)) return(NULL)
+    df_all <- base_results()
+    row <- df_all[df_all$id_registro == id, , drop = FALSE]
+    if (nrow(row) == 0L) return(tags$p("Oportunidade não encontrada."))
+    units_vec <- if ("eco_units_col" %in% names(row) && length(row$eco_units_col) > 0L) row$eco_units_col[[1L]] else character()
+    tr_ids <- if (nrow(rv$tracked) > 0 && "id_oportunidade" %in% names(rv$tracked)) as.character(rv$tracked$id_oportunidade) else character()
+    HTML(build_detail_drawer_html(row, units_vec, is_tracked = id %in% tr_ids))
+  })
+  outputOptions(output, "v12_drawer_ui", suspendWhenHidden = FALSE)
+
   observeEvent(input$row_view, {
     req(input$row_view$id)
     rv$selected_tracked_id <- input$row_view$id
-    show_opportunity_modal(input$row_view$id)
+    rv$v12_drawer_id <- input$row_view$id
+    session$sendCustomMessage("radar_open_drawer", list())
   })
 
   # Retry de enriquecimento do modal (E2E-06)
@@ -3353,7 +3697,7 @@ server <- function(input, output, session) {
       try(upsert_opportunities(conn, updated), silent = TRUE)
     }
     refresh_data()
-    showNotification(sprintf("Enriquecimento atualizado (status: %s). Reabra o modal para ver o banner.", updated$enrichment_status[[1]] %||% "?"), type = "message")
+    showNotification(sprintf("Enriquecimento atualizado (status: %s).", updated$enrichment_status[[1]] %||% "?"), type = "message")
   })
 
   # Deep-link por ?id=<id_registro> (MH-04/E2E-05)
@@ -3366,11 +3710,167 @@ server <- function(input, output, session) {
       id_dec <- utils::URLdecode(m[2])
       if (id_dec %in% rv$opportunities$id_registro) {
         rv$selected_tracked_id <- id_dec
-        show_opportunity_modal(id_dec)
+        rv$v12_drawer_id <- id_dec
+        session$sendCustomMessage("radar_open_drawer", list())
       } else {
         showNotification("Oportunidade do deep-link não encontrada na base.", type = "warning", duration = 6)
       }
     }
+  })
+
+  # ─── SERVIDOR: Painel Dinâmico das 7 Unidades do Ecossistema ─────────────
+  v12_unit_filtered_results <- reactive({
+    req(rv$user)
+    u <- rv$v12_unit %||% "Mar"
+    df <- sidebar_filtered_results()
+    if (nrow(df) == 0L) return(df)
+    if ("eco_units_col" %in% names(df)) {
+      keep_u <- vapply(df$eco_units_col, function(v) u %in% v, logical(1))
+      df <- df[keep_u, , drop = FALSE]
+    }
+    if (nrow(df) == 0L) return(df)
+
+    # Filtro por Eixo temático (campo editável com sugestões + regex por eixo)
+    eixo_txt <- trimws(as.character(input$v12_unit_eixo %||% ""))
+    if (nzchar(eixo_txt) && !identical(tolower(eixo_txt), "todos os eixos")) {
+      meta_eixos <- UNIT_META[[u]]$eixos
+      comb <- tolower(normalize_text(paste(df$titulo, df$objeto_display, df$area_tematica, df$palavras_chave)))
+      if (eixo_txt %in% names(meta_eixos)) {
+        rx <- meta_eixos[[eixo_txt]]
+        df <- df[grepl(rx, comb, perl = TRUE), , drop = FALSE]
+      } else {
+        eq_norm <- tolower(normalize_text(eixo_txt))
+        df <- df[grepl(eq_norm, comb, fixed = TRUE), , drop = FALSE]
+      }
+    }
+    if (nrow(df) == 0L) return(df)
+
+    # Filtro por Nível de aderência (Média ou superior por padrão)
+    lvl_sel <- as.character(input$v12_unit_level %||% "ms")
+    df$v12_niv <- v12_adherence_level(df$score_aderencia)
+    if (identical(lvl_sel, "ms")) {
+      df <- df[df$v12_niv %in% c("Média", "Alta", "Muito alta"), , drop = FALSE]
+    } else if (nzchar(lvl_sel)) {
+      df <- df[df$v12_niv == lvl_sel, , drop = FALSE]
+    }
+    if (nrow(df) == 0L) return(df)
+
+    dplyr::arrange(df, dplyr::desc(score_aderencia), status_sort_rank(derived_status), date_sort_key_ymd(data_limite))
+  })
+
+  output$v12_unit_banner_ui <- renderUI({
+    req(rv$user)
+    u <- rv$v12_unit %||% "Mar"
+    m <- UNIT_META[[u]]
+    logo_el <- if (!is.null(m$logo) && nzchar(m$logo)) {
+      tags$div(class = "lgbox", tags$img(src = m$logo, alt = m$full))
+    } else {
+      tags$h2(HTML(unit_icon_html(u)), m$full)
+    }
+    back_btn <- if (isTRUE(rv$v12_return_vg)) {
+      actionButton("v12_back_vg", "← Voltar à Visão Geral", class = "b bk")
+    } else NULL
+    tags$div(
+      class = "cban",
+      style = sprintf("--tone:%s", m$tone %||% "#1476FF"),
+      logo_el,
+      back_btn
+    )
+  })
+  outputOptions(output, "v12_unit_banner_ui", suspendWhenHidden = FALSE)
+
+  output$v12_unit_eixo_label_ui <- renderText({
+    u <- rv$v12_unit %||% "Mar"
+    UNIT_META[[u]]$eixo_label %||% "Eixo temático"
+  })
+
+  output$v12_unit_eixo_dl_ui <- renderUI({
+    u <- rv$v12_unit %||% "Mar"
+    eixos <- sort(names(UNIT_META[[u]]$eixos))
+    tags$datalist(
+      id = "cEixoDL",
+      tags$option(value = "Todos os eixos"),
+      lapply(eixos, function(e) tags$option(value = e))
+    )
+  })
+
+  output$v12_unit_table_title_ui <- renderText({
+    u <- rv$v12_unit %||% "Mar"
+    UNIT_META[[u]]$table_title %||% "Oportunidades da Unidade"
+  })
+
+  output$v12_unit_table <- renderDT({
+    req(rv$user)
+    df <- v12_unit_filtered_results()
+    if (nrow(df) == 0L) {
+      shown <- tibble::tibble(
+        ` ` = character(),
+        Oportunidade = character(),
+        `Instituição financiadora` = character(),
+        `Aderência ao CIMATEC` = character(),
+        `Objeto de financiamento` = character(),
+        Valor = character(),
+        `Data-limite` = character(),
+        `Consultar oportunidade` = character()
+      )
+    } else {
+      obj_cell <- vapply(seq_len(nrow(df)), function(i) {
+        txt <- df$objeto_display[[i]] %||% ""
+        if (nzchar(txt)) {
+          sprintf('<span style="display:block;max-width:420px">%s</span>', htmltools::htmlEscape(stringr::str_trunc(txt, 170L)))
+        } else {
+          '<span class="tg n">Texto não extraído da fonte · revisar</span>'
+        }
+      }, character(1))
+      shown <- tibble::tibble(
+        ` ` = v12_star_cell_html(df$id_registro),
+        Oportunidade = sprintf(
+          '<b>%s</b><span class="sub2">%s · %s</span>',
+          htmltools::htmlEscape(df$titulo),
+          htmltools::htmlEscape(ifelse(nzchar(df$tipo_oportunidade %||% ""), df$tipo_oportunidade, "Não informado")),
+          htmltools::htmlEscape(df$abrangencia_display)
+        ),
+        `Instituição financiadora` = htmltools::htmlEscape(df$entidade_std),
+        `Aderência ao CIMATEC` = v12_ader_cell_html(df$score_aderencia),
+        `Objeto de financiamento` = obj_cell,
+        Valor = ifelse(df$valor_display == "Não informado", '<span class="na">Não informado</span>', htmltools::htmlEscape(df$valor_display)),
+        `Data-limite` = v12_prazo_cell_html(df$data_limite, df$derived_status),
+        `Consultar oportunidade` = v12_cons_cell_html(df$id_registro)
+      )
+    }
+    DT::datatable(
+      shown,
+      escape = FALSE,
+      rownames = FALSE,
+      selection = "none",
+      class = "dt display",
+      options = list(
+        pageLength = 10,
+        scrollX = TRUE,
+        autoWidth = FALSE,
+        language = list(
+          emptyTable = "Nenhuma oportunidade encontrada para esta unidade com os filtros atuais.",
+          search = "Pesquisar:",
+          lengthMenu = "Mostrar _MENU_ registros",
+          info = "Mostrando _START_ a _END_ de _TOTAL_ registros",
+          paginate = list(previous = "Anterior", `next` = "Próximo")
+        ),
+        columnDefs = list(
+          list(targets = 0, width = "28px", orderable = FALSE, searchable = FALSE),
+          list(targets = 7, orderable = FALSE, searchable = FALSE),
+          dt_adherence_column_def(3),
+          dt_prazo_column_def(6)
+        )
+      )
+    )
+  }, server = FALSE)
+  outputOptions(output, "v12_unit_table", suspendWhenHidden = FALSE)
+
+  output$v12_unit_empty_note_ui <- renderUI({
+    req(rv$user)
+    df <- v12_unit_filtered_results()
+    if (nrow(df) > 0L) return(NULL)
+    tags$div(class = "note", "Nenhuma oportunidade encontrada para esta unidade com os filtros atuais.")
   })
 
   # ─── SERVIDOR: Aba Núcleo Naval & Offshore ──────────────────────────────
@@ -3814,142 +4314,282 @@ server <- function(input, output, session) {
     )
   }, server = FALSE)
 
-  # ─── SERVIDOR: Aba Boletins & Relatórios ──────────────────────────────────
+  # ─── SERVIDOR: Boletins v12, Financiadores v12 & Administração v12 ────────
   weekly_bulletin_data <- reactiveVal(NULL)
   monthly_review_data <- reactiveVal(NULL)
 
+  observeEvent(input$v12_bol_toggle, {
+    tipo <- as.character(input$v12_bol_toggle$tipo %||% "")
+    req(tipo %in% c("sem", "men"))
+    rv$v12_bol_open <- if (identical(rv$v12_bol_open, tipo)) "" else tipo
+    session$sendCustomMessage("radar_toast", list(message = NULL))
+    shiny::insertUI(
+      selector = "body", where = "beforeEnd", immediate = TRUE,
+      ui = tags$script(HTML(sprintf(
+        "var b1=document.getElementById('bt_sem'),b2=document.getElementById('bt_men'),p1=document.getElementById('bp-sem'),p2=document.getElementById('bp-men');if(b1)b1.classList.toggle('on','%s'==='sem');if(b2)b2.classList.toggle('on','%s'==='men');if(p1)p1.classList.toggle('on','%s'==='sem');if(p2)p2.classList.toggle('on','%s'==='men');",
+        rv$v12_bol_open, rv$v12_bol_open, rv$v12_bol_open, rv$v12_bol_open
+      )))
+    )
+  })
+
+  get_or_build_v12_bulletin <- function(tipo) {
+    cached <- if (identical(tipo, "sem")) weekly_bulletin_data() else monthly_review_data()
+    if (!is.null(cached)) return(cached)
+    opps_in <- tryCatch(opportunities_prepared(), error = function(e) NULL)
+    generate_v12_bulletin(conn, tipo = tipo, opps_pre = opps_in)
+  }
+
   observeEvent(input$btn_generate_weekly, {
-    withProgress(message = "Gerando Boletim Semanal...", value = 0.5, {
-      res <- tryCatch(generate_weekly_bulletin(conn), error = function(e) {
-        showNotification(paste("Erro ao gerar boletim:", e$message), type = "error", duration = 10)
-        NULL
-      })
-      if (!is.null(res)) {
-        weekly_bulletin_data(res)
-        showNotification("Boletim Semanal atualizado com sucesso!", type = "message")
-      }
-    })
+    opps_in <- tryCatch(opportunities_prepared(), error = function(e) NULL)
+    res <- tryCatch(generate_v12_bulletin(conn, tipo = "sem", opps_pre = opps_in), error = function(e) NULL)
+    if (!is.null(res)) {
+      weekly_bulletin_data(res)
+      session$sendCustomMessage("radar_toast", list(message = "Boletim atualizado"))
+    }
   })
 
   observeEvent(input$btn_generate_monthly, {
-    withProgress(message = "Gerando Revisão Mensal...", value = 0.5, {
-      res <- tryCatch(generate_monthly_review(conn), error = function(e) {
-        showNotification(paste("Erro ao gerar revisão mensal:", e$message), type = "error", duration = 10)
-        NULL
-      })
-      if (!is.null(res)) {
-        monthly_review_data(res)
-        showNotification("Revisão Mensal atualizada com sucesso!", type = "message")
-      }
-    })
+    opps_in <- tryCatch(opportunities_prepared(), error = function(e) NULL)
+    res <- tryCatch(generate_v12_bulletin(conn, tipo = "men", opps_pre = opps_in), error = function(e) NULL)
+    if (!is.null(res)) {
+      monthly_review_data(res)
+      session$sendCustomMessage("radar_toast", list(message = "Revisão mensal atualizada"))
+    }
   })
 
   output$weekly_bulletin_preview_ui <- renderUI({
     res <- weekly_bulletin_data()
-    if (is.null(res)) return(tags$p("Clique em 'Atualizar Boletim' para visualizar."))
+    if (is.null(res)) return(tags$p(class = "ph", "Clique em 'Atualizar Boletim' para visualizar."))
     HTML(res$html)
   })
+  outputOptions(output, "weekly_bulletin_preview_ui", suspendWhenHidden = FALSE)
 
   output$monthly_review_preview_ui <- renderUI({
     res <- monthly_review_data()
-    if (is.null(res)) return(tags$p("Clique em 'Atualizar Revisão Mensal' para visualizar."))
+    if (is.null(res)) return(tags$p(class = "ph", "Clique em 'Atualizar Boletim' para visualizar."))
     HTML(res$html)
   })
+  outputOptions(output, "monthly_review_preview_ui", suspendWhenHidden = FALSE)
 
   output$btn_dl_weekly_html <- downloadHandler(
-    filename = function() sprintf("boletim_semanal_%s.html", format(Sys.Date(), "%Y%m%d")),
+    filename = function() "boletim-semanal.html",
     content = function(file) {
-      res <- weekly_bulletin_data()
-      writeLines(res$html %||% "<p>Sem dados.</p>", file, useBytes = TRUE)
+      res <- get_or_build_v12_bulletin("sem")
+      writeLines(res$html_doc %||% res$html %||% "<p>Sem dados.</p>", file, useBytes = TRUE)
     }
   )
 
   output$btn_dl_weekly_md <- downloadHandler(
-    filename = function() sprintf("boletim_semanal_%s.md", format(Sys.Date(), "%Y%m%d")),
+    filename = function() "boletim-semanal.md",
     content = function(file) {
-      res <- weekly_bulletin_data()
+      res <- get_or_build_v12_bulletin("sem")
       writeLines(res$markdown %||% "Sem dados.", file, useBytes = TRUE)
     }
   )
 
   output$btn_dl_monthly_html <- downloadHandler(
-    filename = function() sprintf("revisao_mensal_%s.html", format(Sys.Date(), "%Y%m%d")),
+    filename = function() "boletim-mensal.html",
     content = function(file) {
-      res <- monthly_review_data()
-      writeLines(res$html %||% "<p>Sem dados.</p>", file, useBytes = TRUE)
+      res <- get_or_build_v12_bulletin("men")
+      writeLines(res$html_doc %||% res$html %||% "<p>Sem dados.</p>", file, useBytes = TRUE)
     }
   )
 
   output$btn_dl_monthly_md <- downloadHandler(
-    filename = function() sprintf("revisao_mensal_%s.md", format(Sys.Date(), "%Y%m%d")),
+    filename = function() "boletim-mensal.md",
     content = function(file) {
-      res <- monthly_review_data()
+      res <- get_or_build_v12_bulletin("men")
       writeLines(res$markdown %||% "Sem dados.", file, useBytes = TRUE)
     }
   )
 
-  output$funders_plot <- renderPlotly({
+  # Financiadores (ignora filtros de Oportunidades; usa todas as chamadas abertas)
+  v12_fin_summary <- reactive({
     req(rv$user)
-    df <- filtered_results() |>
-      dplyr::count(entidade, sort = TRUE) |>
-      dplyr::slice_head(n = 15)
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = reorder(entidade, n), y = n)) +
-      ggplot2::geom_col() +
-      ggplot2::coord_flip() +
-      ggplot2::labs(x = NULL, y = "Editais", title = "Top financiadores")
-    plotly::ggplotly(p)
+    df <- opportunities_prepared()
+    if (nrow(df) == 0L) return(list())
+    ab <- df[df$derived_status %in% c("aberto", "encerrando"), , drop = FALSE]
+    if (nrow(ab) == 0L) return(list())
+    fins <- unique(ab$entidade_std[nzchar(ab$entidade_std)])
+    res <- lapply(fins, function(fn) {
+      g <- ab[ab$entidade_std == fn, , drop = FALSE]
+      elig_mask <- isTRUE_vec(g$elegivel) & !isTRUE_vec(g$tipo_contratacao_servico)
+      pais <- names(sort(table(g$pais_origem), decreasing = TRUE))[1] %||% "Brasil"
+      tp <- infer_funder_type(fn, pais)
+      grp <- funder_group_from_type(tp)
+      dl <- parse_date_safe(g$data_limite)
+      prox_idx <- if (any(!is.na(dl))) which.min(dl) else NA_integer_
+      elig_dl <- ifelse(elig_mask, dl, as.Date(NA))
+      prox_e_idx <- if (any(!is.na(elig_dl))) which.min(elig_dl) else NA_integer_
+      camp <- unique(unlist(g$eco_units_col))
+      abr <- paste(unique(g$abrangencia_display), collapse = ", ")
+      vals <- suppressWarnings(as.numeric(g$valor_num))
+      vals <- vals[!is.na(vals) & is.finite(vals) & vals > 0]
+      list(
+        f = fn, tp = tp, grp = grp$group, color = grp$color, bg = grp$bg,
+        n = nrow(g), ne = sum(elig_mask),
+        camp = camp, abr = abr,
+        val_txt = if (length(vals) > 0L) format_valor_display(sum(vals)) else "Não informado",
+        prox_row = if (!is.na(prox_idx)) g[prox_idx, , drop = FALSE] else NULL,
+        prox_e_row = if (!is.na(prox_e_idx)) g[prox_e_idx, , drop = FALSE] else NULL,
+        logo = funder_logo_path(fn)
+      )
+    })
+    res[order(-vapply(res, `[[`, integer(1), "ne"), -vapply(res, `[[`, integer(1), "n"), vapply(res, `[[`, character(1), "f"))]
   })
+
+  observeEvent(input$v12_fin_group_toggle, {
+    g <- as.character(input$v12_fin_group_toggle$grp %||% "")
+    rv$v12_fin_group <- if (identical(rv$v12_fin_group, g) || !nzchar(g)) "" else g
+  })
+
+  observeEvent(input$v12_fin_view, {
+    v <- as.character(input$v12_fin_view$view %||% "b")
+    if (v %in% c("b", "l")) rv$v12_fin_view <- v
+  })
+
+  observeEvent(input$v12_fin_jump, {
+    req(rv$user)
+    fn <- as.character(input$v12_fin_jump$fin %||% "")
+    req(nzchar(fn))
+    updateSelectInput(session, "filter_funder", selected = fn)
+    navigate_v12("op", "op", scroll_top = TRUE)
+  })
+
+  output$v12_fin_kpis_ui <- renderUI({
+    req(rv$user)
+    R <- v12_fin_summary()
+    n_tot_src <- max(nrow(rv$sources), length(R))
+    ok_cnt <- sum(vapply(R, function(x) x$ne > 0L, logical(1)))
+    gc <- function(gn) sum(vapply(R, function(x) identical(x$grp, gn), logical(1)))
+    nx_list <- Filter(function(x) !is.null(x$prox_e_row), R)
+    nx <- if (length(nx_list) > 0L) {
+      dls <- vapply(nx_list, function(x) as.numeric(parse_date_safe(x$prox_e_row$data_limite[[1]])), numeric(1))
+      nx_list[[which.min(dls)]]
+    } else NULL
+    n_fed <- gc("Governo federal")
+    n_est <- gc("Fundações estaduais")
+    n_int <- gc("Internacionais")
+    n_emp <- gc("Empresas e Sistema S")
+    tagList(
+      tags$div(class = "kc", tags$span(class = "ic", tags$i(class = "fa-solid fa-building-columns")), tags$div(tags$div(class = "t", "Instituições com oportunidades"), tags$div(class = "v", format_br_number(length(R))), tags$div(class = "s", sprintf("de %s fontes monitoradas", format_br_number(n_tot_src))))),
+      tags$div(class = "kc", tags$span(class = "ic", tags$i(class = "fa-solid fa-circle-check")), tags$div(tags$div(class = "t", "Com chamada elegível"), tags$div(class = "v", format_br_number(ok_cnt)), tags$div(class = "s", "abertas ao CIMATEC"))),
+      tags$div(class = "kc", tags$span(class = "ic", tags$i(class = "fa-solid fa-landmark")), tags$div(tags$div(class = "t", "Governo federal"), tags$div(class = "v", format_br_number(n_fed)), tags$div(class = "s", sprintf("%s %s", format_br_number(n_est), if (n_est == 1L) "fundação estadual" else "fundações estaduais")))),
+      tags$div(class = "kc", tags$span(class = "ic", tags$i(class = "fa-solid fa-earth-americas")), tags$div(tags$div(class = "t", "Internacionais"), tags$div(class = "v", format_br_number(n_int)), tags$div(class = "s", sprintf("%s entre empresas e Sistema S", format_br_number(n_emp))))),
+      tags$div(class = "kc w", tags$span(class = "ic", tags$i(class = "fa-solid fa-clock")), tags$div(tags$div(class = "t", "Próximo prazo"), tags$div(class = "v", style = "font-size:17px", if (!is.null(nx)) format_date_ddmmyyyy(nx$prox_e_row$data_limite[[1]]) else "Não informado"), tags$div(class = "s", if (!is.null(nx)) paste0(nx$f, " · chamada elegível") else "sem prazo próximo")))
+    )
+  })
+  outputOptions(output, "v12_fin_kpis_ui", suspendWhenHidden = FALSE)
+
+  output$v12_fin_bar_ui <- renderUI({
+    req(rv$user)
+    R <- v12_fin_summary()
+    fg <- rv$v12_fin_group %||% ""
+    fv <- rv$v12_fin_view %||% "b"
+    chips <- lapply(names(FUNDER_GROUPS), function(gn) {
+      g <- FUNDER_GROUPS[[gn]]
+      cnt <- sum(vapply(R, function(x) identical(x$grp, gn), logical(1)))
+      tags$span(
+        class = if (identical(fg, gn)) "fch on" else "fch",
+        `data-fg-toggle` = gn,
+        style = sprintf("--c:%s", g$color),
+        sprintf("%s (%s)", gn, format_br_number(cnt))
+      )
+    })
+    tags$div(
+      class = "fbar",
+      tags$div(
+        class = "fleg",
+        chips,
+        if (nzchar(fg)) tags$button(type = "button", class = "b sm", `data-fg-toggle` = "", "Limpar filtro")
+      ),
+      tags$div(
+        class = "vt",
+        tags$button(type = "button", class = if (fv == "b") "on" else "", `data-fv-toggle` = "b", tags$i(class = "fa-solid fa-grip"), "Blocos"),
+        tags$button(type = "button", class = if (fv == "l") "on" else "", `data-fv-toggle` = "l", tags$i(class = "fa-solid fa-table-list"), "Lista")
+      )
+    )
+  })
+  outputOptions(output, "v12_fin_bar_ui", suspendWhenHidden = FALSE)
+
+  output$v12_fin_content_ui <- renderUI({
+    req(rv$user)
+    fv <- rv$v12_fin_view %||% "b"
+    if (identical(fv, "l")) {
+      return(DTOutput("funders_table"))
+    }
+    R <- v12_fin_summary()
+    fg <- rv$v12_fin_group %||% ""
+    RV <- if (nzchar(fg)) Filter(function(x) identical(x$grp, fg), R) else R
+    cards <- lapply(RV, function(x) {
+      abbr <- gsub("\\s*\\(EUA\\)", "", gsub(" e ", "/", x$f))
+      logo_inner <- if (!is.null(x$logo)) {
+        tags$img(src = x$logo, alt = x$f)
+      } else {
+        tags$span(style = sprintf("font-size:%spx;white-space:nowrap;letter-spacing:-.2px;padding:2px", if (nchar(abbr) > 5L) "10" else "12"), abbr)
+      }
+      prox_str <- if (!is.null(x$prox_row)) format_date_ddmmyyyy(x$prox_row$data_limite[[1]]) else "Não informado"
+      val_cls <- if (identical(x$val_txt, "Não informado")) "na" else ""
+      tags$div(
+        class = "fc",
+        style = sprintf("--c:%s;--cb:%s", x$color, x$bg),
+        tags$div(
+          class = "hd",
+          tags$div(class = "logo", logo_inner),
+          tags$div(tags$div(class = "nm", x$f), tags$div(class = "tp", x$tp))
+        ),
+        tags$div(
+          class = "nums",
+          tags$div(tags$b(format_br_number(x$ne)), tags$span(if (x$n > x$ne) sprintf("elegíveis de %s", format_br_number(x$n)) else "elegíveis")),
+          tags$div(tags$b(class = val_cls, x$val_txt), tags$span("valor")),
+          tags$div(tags$b(style = "font-size:13px;padding-top:3px", prox_str), tags$span("próximo prazo"))
+        ),
+        tags$div(class = "note", style = "margin:0 0 10px", if (length(x$camp) > 0L) paste("Campi:", paste(x$camp, collapse = ", ")) else "Campi a classificar"),
+        tags$button(type = "button", class = "b sm", `data-fin-jump` = x$f, "Ver oportunidades →")
+      )
+    })
+    tags$div(class = "fgrid", cards)
+  })
+  outputOptions(output, "v12_fin_content_ui", suspendWhenHidden = FALSE)
 
   output$funders_table <- renderDT({
     req(rv$user)
-    df <- filtered_results() |>
-      dplyr::count(entidade, pais_origem, tipo_oportunidade, sort = TRUE, name = "n_editais")
-    DT::datatable(df, options = list(pageLength = 10, scrollX = TRUE, language = list(emptyTable = "Nenhum dado disponível.")))
-  }, server = FALSE)
-
-  output$funder_profile <- renderUI({
-    req(input$selected_funder)
-    info <- rv$sources |> dplyr::filter(sigla == input$selected_funder | nome_fonte == input$selected_funder | id_fonte == input$selected_funder)
-    if (nrow(info) == 0) {
-      stats <- filtered_results() |> dplyr::filter(entidade == input$selected_funder)
-      if (nrow(stats) == 0) return(tags$p("Sem informações adicionais."))
-      return(tags$div(h5(input$selected_funder), p(sprintf("%s oportunidade(s) na base filtrada.", nrow(stats)))))
+    R <- v12_fin_summary()
+    fg <- rv$v12_fin_group %||% ""
+    RV <- if (nzchar(fg)) Filter(function(x) identical(x$grp, fg), R) else R
+    if (length(RV) == 0L) {
+      shown <- tibble::tibble(
+        `Instituição financiadora` = character(), Tipo = character(), Abrangência = character(),
+        Oportunidades = integer(), Elegíveis = integer(), Valor = character(),
+        `Próxima data-limite` = character(), Campi = character(), Consultar = character()
+      )
+    } else {
+      shown <- tibble::tibble(
+        `Instituição financiadora` = sprintf("<b>%s</b>", vapply(RV, function(x) htmltools::htmlEscape(x$f), character(1))),
+        Tipo = vapply(RV, function(x) sprintf('<span style="display:inline-block;width:8px;height:8px;border-radius:50%%;background:%s;margin-right:6px"></span>%s', x$color, htmltools::htmlEscape(x$tp)), character(1)),
+        Abrangência = vapply(RV, function(x) htmltools::htmlEscape(x$abr), character(1)),
+        Oportunidades = vapply(RV, `[[`, integer(1), "n"),
+        Elegíveis = vapply(RV, `[[`, integer(1), "ne"),
+        Valor = vapply(RV, function(x) if (identical(x$val_txt, "Não informado")) '<span class="na">Não informado</span>' else htmltools::htmlEscape(x$val_txt), character(1)),
+        `Próxima data-limite` = vapply(RV, function(x) {
+          if (is.null(x$prox_row)) return("Não informado")
+          v12_prazo_cell_html(x$prox_row$data_limite[[1]], x$prox_row$derived_status[[1]])
+        }, character(1)),
+        Campi = vapply(RV, function(x) {
+          if (length(x$camp) == 0L) '<span class="na">A classificar</span>' else paste(vapply(x$camp, unit_icon_html, character(1)), collapse = " ")
+        }, character(1)),
+        Consultar = vapply(RV, function(x) sprintf('<button type="button" class="cons" data-fin-jump="%s">Ver oportunidades</button>', htmltools::htmlEscape(x$f, attribute = TRUE)), character(1))
+      )
     }
-    tags$div(
-      h5(info$nome_fonte[[1]]),
-      p(sprintf("País: %s", info$pais[[1]])),
-      p(sprintf("Categoria: %s", info$categoria[[1]])),
-      p(sprintf("Método de coleta: %s", info$metodo_coleta[[1]])),
-      HTML(link_html(info$url_oportunidades[[1]], "Página oficial"))
+    DT::datatable(
+      shown, escape = FALSE, rownames = FALSE, selection = "none", class = "dt display",
+      options = list(
+        pageLength = 15, scrollX = TRUE,
+        language = list(emptyTable = "Nenhum financiador encontrado.", search = "Pesquisar:", lengthMenu = "Mostrar _MENU_ registros", info = "Mostrando _START_ a _END_ de _TOTAL_ registros", paginate = list(previous = "Anterior", `next` = "Próximo")),
+        columnDefs = list(dt_prazo_column_def(6), list(targets = c(7, 8), orderable = FALSE))
+      )
     )
-  })
-
-  output$themes_plot <- renderPlotly({
-    req(rv$user)
-    df <- simple_keyword_frequency(filtered_results(), top_n = 20)
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = reorder(term, n), y = n)) +
-      ggplot2::geom_col() +
-      ggplot2::coord_flip() +
-      ggplot2::labs(x = NULL, y = "Frequência", title = "Principais termos")
-    plotly::ggplotly(p)
-  })
-
-  output$theme_funder_plot <- renderPlotly({
-    req(rv$user)
-    df <- filtered_results() |>
-      dplyr::count(area_tematica, entidade, sort = TRUE) |>
-      dplyr::slice_head(n = 20)
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = entidade, y = n, text = area_tematica)) +
-      ggplot2::geom_col() +
-      ggplot2::coord_flip() +
-      ggplot2::labs(x = NULL, y = "Registros", title = "Temas por financiador")
-    plotly::ggplotly(p, tooltip = c("x", "y", "text"))
-  })
-
-  output$keywords_table <- renderDT({
-    req(rv$user)
-    DT::datatable(simple_keyword_frequency(filtered_results(), top_n = 50), options = list(pageLength = 10))
-  })
+  }, server = FALSE)
 
   infer_saved_search_campus_vec <- function(df) {
     if (is.null(df) || nrow(df) == 0L) return(character())
@@ -3957,7 +4597,7 @@ server <- function(input, output, session) {
     vapply(as.character(df$nome_busca %||% ""), function(nm) {
       nl <- tolower(normalize_text(nm))
       if (grepl("universidade", nl)) "Universidade"
-      else if (grepl("senai cimatec|amplo|park|sede", nl)) "Sede e Park"
+      else if (grepl("senai cimatec|amplo|park|sede", nl)) "Park"
       else if (grepl("mar|naval", nl)) "Mar"
       else if (grepl("sertao", nl)) "Sertão"
       else if (grepl("aeroespacial", nl)) "Aeroespacial"
@@ -3967,80 +4607,30 @@ server <- function(input, output, session) {
     }, character(1))
   }
 
-  filtered_saved_searches <- reactive({
-    df <- rv$saved_searches
-    if (nrow(df) == 0) return(df)
-    sel_campi <- input$filter_campus
-    if (length(sel_campi) == 0) {
-      return(df)
-    }
-    c_tags <- infer_saved_search_campus_vec(df)
-    df[vapply(seq_len(nrow(df)), function(i) {
-      any(vapply(sel_campi, function(sc) grepl(sc, c_tags[[i]], ignore.case = TRUE), logical(1)))
-    }, logical(1)), , drop = FALSE]
-  })
-
-  observeEvent(input$query_copied_notify, {
-    showNotification("Consulta copiada para a área de transferência!", type = "message", duration = 3)
-  })
-
   output$saved_searches_table <- renderDT({
     req(rv$user)
-    req(isTRUE(rv$is_dev_diretoria))
-    df <- filtered_saved_searches()
-    if (nrow(df) == 0) {
+    df <- rv$saved_searches
+    if (nrow(df) == 0L) {
       shown <- tibble::tibble(
-        ID = integer(),
-        Nome = character(),
-        Ecossistema = character(),
-        Consulta = character(),
-        Alerta = character(),
-        `Criada em` = character(),
-        `Última execução` = character()
+        ID = integer(), Nome = character(), Ecossistema = character(),
+        Consulta = character(), Alerta = character(), `Criada em` = character(), Aplicar = character()
       )
     } else {
-      campus_vec <- infer_saved_search_campus_vec(df)
-      shown <- df |>
-        dplyr::mutate(
-          Ecossistema = vapply(campus_vec %||% "Todos", campus_badge_html, character(1)),
-          Consulta = vapply(query_text, function(q) {
-            q_esc <- htmltools::htmlEscape(q)
-            sprintf(
-              '<div style="display: flex; align-items: center; gap: 8px;">
-                <div style="max-height: 55px; width: 440px; min-width: 220px; overflow-y: auto; font-size: 0.78rem; font-family: monospace; white-space: pre-wrap; word-break: break-word; background: #f8f9fa; padding: 4px 8px; border-radius: 4px; border: 1px solid #dee2e6; flex-grow: 1;">
-                  %s
-                </div>
-                <button type="button" class="btn btn-sm btn-outline-secondary" style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap; height: 30px;" onclick="navigator.clipboard.writeText(this.getAttribute(\'data-query\')); Shiny.setInputValue(\'query_copied_notify\', Math.random());" data-query="%s" title="Copiar consulta">
-                  <i class="fa-regular fa-copy"></i> Copiar
-                </button>
-              </div>',
-              q_esc,
-              q_esc
-            )
-          }, character(1))
-        ) |>
-        dplyr::transmute(
-          ID = id,
-          Nome = nome_busca,
-          Ecossistema,
-          Consulta,
-          Alerta = dplyr::if_else(as.integer(alerta_ativo) == 1L, "Sim", "Não", missing = "Não"),
-          `Criada em` = created_at,
-          `Última execução` = last_run_at
-        )
+      c_vec <- infer_saved_search_campus_vec(df)
+      shown <- tibble::tibble(
+        ID = df$id,
+        Nome = htmltools::htmlEscape(df$nome_busca),
+        Ecossistema = htmltools::htmlEscape(vapply(c_vec, function(x) if (x %in% ECO_ORDER) unit_display_name(x) else x, character(1))),
+        Consulta = sprintf('<div class="mono" title="%s">%s</div>', htmltools::htmlEscape(df$query_text, attribute = TRUE), htmltools::htmlEscape(df$query_text)),
+        Alerta = dplyr::if_else(as.integer(df$alerta_ativo) == 1L, "Sim", "Não", missing = "Não"),
+        `Criada em` = format_datetime_br_local(df$created_at),
+        Aplicar = sprintf('<button type="button" class="cons" data-run-bs="%s">Aplicar</button>', df$id)
+      )
     }
     DT::datatable(
-      shown,
-      escape = FALSE,
-      options = list(
-        pageLength = 10,
-        autoWidth = FALSE,
-        columnDefs = list(
-          list(orderable = FALSE, targets = 3)
-        ),
-        language = list(emptyTable = "Nenhuma busca salva encontrada para a seleção atual.")
-      ),
-      selection = "none"
+      shown, escape = FALSE, rownames = FALSE, selection = "none", class = "dt display",
+      options = list(pageLength = 10, scrollX = TRUE, columnDefs = list(list(orderable = FALSE, targets = c(3, 6))),
+                     language = list(emptyTable = "Nenhuma busca salva encontrada.", search = "Pesquisar:", lengthMenu = "Mostrar _MENU_ registros", info = "Mostrando _START_ a _END_ de _TOTAL_ registros", paginate = list(previous = "Anterior", `next` = "Próximo")))
     )
   }, server = FALSE)
 
@@ -4048,18 +4638,174 @@ server <- function(input, output, session) {
     id_to_run <- as.integer(input$run_saved_search_id)
     req(!is.na(id_to_run))
     row <- rv$saved_searches |> dplyr::filter(id == id_to_run)
-    if (nrow(row) > 0) {
+    if (nrow(row) > 0L) {
       updateTextInput(session, "search_query", value = row$query_text[[1]])
       execute_search(row$query_text[[1]], save_history = FALSE)
       if (!is.null(conn)) mark_saved_search_run(conn, row$id[[1]])
-      now_str <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
-      idx_match <- which(rv$saved_searches$id == id_to_run)
-      if (length(idx_match) > 0) {
-        rv$saved_searches$last_run_at[idx_match] <- now_str
-      }
-      bslib::nav_select(id = "main_tabs", selected = "oportunidades", session = session)
-      showNotification(paste0("Busca '", row$nome_busca[[1]], "' executada com sucesso!"), type = "message", duration = 4)
+      navigate_v12("op", "op", scroll_top = TRUE)
+      session$sendCustomMessage("radar_toast", list(message = sprintf("Busca '%s' aplicada", row$nome_busca[[1]])))
     }
+  })
+
+  output$v12_criteria_table <- renderDT({
+    req(rv$user)
+    rows <- lapply(ECO_ORDER, function(u) {
+      q <- if (exists("CAMPUS_SEARCH_QUERIES") && u %in% names(CAMPUS_SEARCH_QUERIES)) {
+        CAMPUS_SEARCH_QUERIES[[u]]
+      } else {
+        paste(unlist(UNIT_META[[u]]$eixos), collapse = " | ")
+      }
+      tibble::tibble(
+        Campus = sprintf("<b>%s</b>", htmltools::htmlEscape(unit_display_name(u))),
+        `Busca salva associada` = htmltools::htmlEscape(UNIT_META[[u]]$full),
+        `Termos que definem a aderência` = sprintf('<div class="mono" title="%s">%s</div>', htmltools::htmlEscape(q, attribute = TRUE), htmltools::htmlEscape(q)),
+        Abrir = sprintf('<button type="button" class="cons" data-radar-unit="%s">Explorar</button>', htmltools::htmlEscape(u, attribute = TRUE))
+      )
+    })
+    DT::datatable(
+      dplyr::bind_rows(rows), escape = FALSE, rownames = FALSE, selection = "none", class = "dt display",
+      options = list(pageLength = 10, dom = "t", columnDefs = list(list(orderable = FALSE, targets = c(2, 3))))
+    )
+  }, server = FALSE)
+
+  # Categorias customizadas (Administração -> Categorias)
+  observeEvent(input$v12_btn_add_cat_op, {
+    req(rv$user, conn)
+    nm <- trimws(as.character(input$v12_new_cat_op %||% ""))
+    if (!nzchar(nm)) return()
+    opps <- rv$opportunities
+    present <- unique(opps$tipo_oportunidade[!is.na(opps$tipo_oportunidade) & nzchar(opps$tipo_oportunidade)])
+    if (tolower(nm) %in% tolower(present)) {
+      session$sendCustomMessage("radar_toast", list(message = "Essa categoria já existe na plataforma"))
+      return()
+    }
+    ok <- add_user_category(conn, tipo = "oportunidade", nome = nm, criado_por = rv$user$email %||% "")
+    updateTextInput(session, "v12_new_cat_op", value = "")
+    rv$user_categories <- get_user_categories(conn)
+    msg <- if (isTRUE(ok)) "Categoria incluída no filtro lateral" else "Essa categoria já foi adicionada"
+    session$sendCustomMessage("radar_toast", list(message = msg))
+  })
+
+  observeEvent(input$v12_btn_add_cat_pesq, {
+    req(rv$user, conn)
+    nm <- trimws(as.character(input$v12_new_cat_pesq %||% ""))
+    if (!nzchar(nm)) return()
+    base_v <- c("Financiamento de atividades acadêmicas", "Colaboração internacional em projetos de pesquisa", "Contratação de serviço")
+    if (tolower(nm) %in% tolower(base_v)) {
+      session$sendCustomMessage("radar_toast", list(message = "Essa categoria já existe na plataforma"))
+      return()
+    }
+    ok <- add_user_category(conn, tipo = "pesquisa", nome = nm, criado_por = rv$user$email %||% "")
+    updateTextInput(session, "v12_new_cat_pesq", value = "")
+    rv$user_categories <- get_user_categories(conn)
+    msg <- if (isTRUE(ok)) "Categoria incluída no filtro lateral" else "Essa categoria já foi adicionada"
+    session$sendCustomMessage("radar_toast", list(message = msg))
+  })
+
+  observeEvent(input$v12_del_cat, {
+    req(rv$user, conn)
+    p <- input$v12_del_cat
+    tipo <- trimws(as.character(p$tipo %||% ""))
+    nome <- trimws(as.character(p$nome %||% ""))
+    req(nzchar(tipo), nzchar(nome))
+    delete_user_category(conn, tipo = tipo, nome = nome)
+    rv$user_categories <- get_user_categories(conn)
+    if (identical(tipo, "oportunidade") && identical(tolower(input$filter_type %||% ""), tolower(nome))) {
+      updateSelectInput(session, "filter_type", selected = "")
+    }
+    if (identical(tipo, "pesquisa") && identical(tolower(input$filter_cat_pesq %||% ""), tolower(nome))) {
+      updateSelectInput(session, "filter_cat_pesq", selected = "")
+    }
+    session$sendCustomMessage("radar_toast", list(message = sprintf("Categoria '%s' removida", nome)))
+  })
+
+  render_cat_chips_block <- function(base_vals, custom_vals, tipo_key) {
+    base_clean <- base_vals[!tolower(base_vals) %in% tolower(custom_vals)]
+    base_tags <- lapply(base_clean, function(v) tags$span(v))
+    custom_tags <- lapply(custom_vals, function(v) {
+      tags$span(
+        class = "nw",
+        v,
+        tags$button(
+          type = "button",
+          class = "cat-del",
+          `data-del-cat-tipo` = tipo_key,
+          `data-del-cat-nome` = v,
+          title = sprintf("Remover '%s'", v),
+          "\u00d7"
+        )
+      )
+    })
+    tagList(
+      tags$div(class = "chips", base_tags, custom_tags),
+      if (length(custom_vals) > 0L) {
+        tags$div(class = "note", "Categorias em verde foram adicionadas manualmente; clique em × para remover.")
+      }
+    )
+  }
+
+  output$v12_cat_op_chips_ui <- renderUI({
+    req(rv$user)
+    opps <- rv$opportunities
+    custom <- rv$user_categories
+    extra <- if (nrow(custom) > 0) unique(custom$nome[custom$tipo == "oportunidade"]) else character()
+    present <- sort(unique(opps$tipo_oportunidade[!is.na(opps$tipo_oportunidade) & nzchar(opps$tipo_oportunidade)]))
+    render_cat_chips_block(present, extra, "oportunidade")
+  })
+
+  output$v12_cat_pesq_chips_ui <- renderUI({
+    req(rv$user)
+    custom <- rv$user_categories
+    extra <- if (nrow(custom) > 0) unique(custom$nome[custom$tipo == "pesquisa"]) else character()
+    base_v <- c(
+      "Financiamento de atividades acadêmicas",
+      "Colaboração internacional em projetos de pesquisa",
+      "Contratação de serviço"
+    )
+    render_cat_chips_block(base_v, extra, "pesquisa")
+  })
+
+  # Alterar senha integrado (Administração -> Alterar senha)
+  observeEvent(input$btn_adm_change_pwd, {
+    req(rv$user)
+    p1 <- trimws(as.character(input$adm_pwd_new %||% ""))
+    p2 <- trimws(as.character(input$adm_pwd_confirm %||% ""))
+    if (!nzchar(p1) || !nzchar(p2)) {
+      rv$v12_pwd_feedback <- list(type = "err", msg = "Preencha ambos os campos de senha.")
+      return()
+    }
+    if (nchar(p1) < 6L) {
+      rv$v12_pwd_feedback <- list(type = "err", msg = "A nova senha deve conter no mínimo 6 caracteres.")
+      return()
+    }
+    if (!identical(p1, p2)) {
+      rv$v12_pwd_feedback <- list(type = "err", msg = "As senhas digitadas não coincidem.")
+      return()
+    }
+    tok <- as.character(rv$access_token %||% "")
+    if (!nzchar(tok)) {
+      rv$v12_pwd_feedback <- list(type = "err", msg = "Sessão sem token ativo. Faça login novamente.")
+      return()
+    }
+    res <- withProgress(message = "Atualizando senha no Supabase...", {
+      supabase_update_password(tok, p1)
+    })
+    if (isTRUE(res$success)) {
+      updateTextInput(session, "adm_pwd_new", value = "")
+      updateTextInput(session, "adm_pwd_confirm", value = "")
+      rv$v12_pwd_feedback <- list(type = "ok", msg = "Senha atualizada com sucesso no Supabase.")
+      log_user_access(conn, rv$user, action = "ALTERAR_SENHA", details = "Senha atualizada via Administração")
+      session$sendCustomMessage("radar_toast", list(message = "Senha atualizada com sucesso"))
+    } else {
+      rv$v12_pwd_feedback <- list(type = "err", msg = res$message %||% "Falha ao atualizar senha.")
+    }
+  })
+
+  output$v12_adm_pwd_feedback <- renderUI({
+    fb <- rv$v12_pwd_feedback
+    if (is.null(fb)) return(NULL)
+    cls <- if (identical(fb$type, "ok")) "alert alert-success" else "alert alert-danger"
+    tags$div(class = cls, style = "margin-top:12px;padding:8px 12px;font-size:12.5px", fb$msg)
   })
 
 
@@ -4632,33 +5378,305 @@ server <- function(input, output, session) {
     perm_trigger(Sys.time())
   })
 
+  # ─── Painel do Desenvolvedor: CRUD manual de editais com aderência automática ─
+  dev_editing_edital_id <- reactiveVal(NULL)
+  dev_deleting_edital_id <- reactiveVal(NULL)
+  dev_ed_form_err <- reactiveVal(NULL)
+
+  output$dev_ed_form_error_ui <- renderUI({
+    err <- dev_ed_form_err()
+    if (is.null(err) || !nzchar(err)) return(NULL)
+    tags$div(class = "alert alert-danger", style = "margin-bottom:12px;padding:8px 12px;font-size:12.5px", err)
+  })
+
+  output$dev_editais_table <- renderDT({
+    req(rv$user)
+    req(isTRUE(rv$is_developer))
+    df <- opportunities_prepared()
+    if (nrow(df) == 0L) {
+      shown <- tibble::tibble(
+        Título = character(), Financiador = character(), Origem = character(),
+        `Data-limite` = character(), Situação = character(), `Campi aderentes` = character(), Ações = character()
+      )
+    } else {
+      shown <- tibble::tibble(
+        Título = htmltools::htmlEscape(stringr::str_trunc(df$titulo, 85L)),
+        Financiador = htmltools::htmlEscape(df$entidade_std),
+        Origem = ifelse(grepl("manual", tolower(paste(df$metodo_coleta %||% "", df$validacao_motivo %||% ""))), '<span class="tg a">Manual</span>', '<span class="tg n">Coleta</span>'),
+        `Data-limite` = format_date_ddmmyyyy(df$data_limite),
+        Situação = v12_sit_cell_html(df$derived_status),
+        `Campi aderentes` = ifelse(nzchar(df$campi_display), htmltools::htmlEscape(df$campi_display), '<span class="na">A classificar</span>'),
+        Ações = sprintf(
+          '<div style="display:flex;gap:6px"><button type="button" class="b sm" data-dev-edit-edital="%s"><i class="fa-solid fa-pen"></i> Editar</button><button type="button" class="b sm" style="color:#b91c1c;border-color:#fecaca" data-dev-del-edital="%s"><i class="fa-solid fa-trash"></i> Excluir</button></div>',
+          htmltools::htmlEscape(df$id_registro, attribute = TRUE),
+          htmltools::htmlEscape(df$id_registro, attribute = TRUE)
+        )
+      )
+    }
+    DT::datatable(
+      shown, escape = FALSE, rownames = FALSE, selection = "none", class = "dt display",
+      options = list(
+        pageLength = 12, scrollX = TRUE,
+        columnDefs = list(list(orderable = FALSE, targets = 6)),
+        language = list(
+          emptyTable = "Nenhum edital cadastrado.",
+          search = "Pesquisar:", lengthMenu = "Mostrar _MENU_ registros",
+          info = "Mostrando _START_ a _END_ de _TOTAL_ registros",
+          paginate = list(previous = "Anterior", `next` = "Próximo")
+        )
+      )
+    )
+  }, server = FALSE)
+
+  open_dev_edital_modal <- function(row = NULL) {
+    dev_ed_form_err(NULL)
+    is_edit <- !is.null(row) && nrow(row) > 0L
+    dev_editing_edital_id(if (is_edit) as.character(row$id_registro[[1L]]) else NULL)
+    val <- function(col, def = "") {
+      if (!is_edit || !col %in% names(row)) return(def)
+      v <- row[[col]][[1L]]
+      if (is.null(v) || is.na(v)) def else as.character(v)
+    }
+    dl_val <- if (is_edit && !is.na(parse_date_safe(val("data_limite")))) format(parse_date_safe(val("data_limite")), "%Y-%m-%d") else ""
+    fluxo_val <- is_edit && isTRUE(suppressWarnings(as.integer(val("fluxo_continuo", "0"))) == 1L)
+    valor_num_str <- if (is_edit && !is.na(suppressWarnings(as.numeric(val("valor_financiado", ""))))) val("valor_financiado", "") else ""
+    tipo_base <- unique(c(TIPOS_OPORTUNIDADE, val("tipo_oportunidade", "")))
+    tipo_base <- tipo_base[nzchar(tipo_base)]
+    tipo_choices <- c("Selecione..." = "", stats::setNames(tipo_base, tipo_base))
+    tipo_sel <- if (is_edit) val("tipo_oportunidade", "") else ""
+    status_choices <- c("Selecione..." = "", "Aberto" = "aberto", "Em breve" = "em_breve", "Desconhecido" = "desconhecido", "Encerrado" = "encerrado")
+    status_sel <- if (is_edit) tolower(val("status", "")) else ""
+
+    dl_input <- textInput("dev_ed_data_limite", "Data-limite (AAAA-MM-DD) *", value = dl_val, placeholder = "Ex.: 2027-03-31", width = "100%")
+    if (isTRUE(fluxo_val)) {
+      dl_input <- htmltools::tagQuery(dl_input)$find("input")$addAttrs(disabled = "disabled")$allTags()
+    }
+
+    showModal(modalDialog(
+      title = tags$div(
+        style = "color:#0b2a5b;font-weight:700",
+        tags$i(class = if (is_edit) "fa-solid fa-pen-to-square" else "fa-solid fa-plus-circle", style = "margin-right:8px"),
+        if (is_edit) "Editar Edital / Oportunidade" else "Adicionar Novo Edital Manualmente"
+      ),
+      size = "l",
+      easyClose = TRUE,
+      uiOutput("dev_ed_form_error_ui"),
+      tags$p(style = "margin:0 0 10px;font-size:12px;color:#475569", "Campos marcados com * são obrigatórios (informe Data-limite ou marque Fluxo contínuo)."),
+      tags$div(
+        style = "display:grid;grid-template-columns:1fr 1fr;gap:12px",
+        tags$div(style = "grid-column:1/3", textInput("dev_ed_titulo", "Título do edital *", value = val("titulo"), width = "100%")),
+        textInput("dev_ed_entidade", "Instituição financiadora *", value = val("entidade"), placeholder = "Ex.: FINEP, CNPq, FAPESB", width = "100%"),
+        selectInput("dev_ed_tipo", "Tipo de oportunidade *", choices = tipo_choices, selected = tipo_sel, width = "100%"),
+        selectInput("dev_ed_status", "Situação inicial *", choices = status_choices, selected = status_sel, width = "100%"),
+        textInput("dev_ed_pais", "País de origem *", value = if (is_edit) val("pais_origem") else "", placeholder = "Ex.: Brasil, Estados Unidos", width = "100%"),
+        textInput("dev_ed_localidade", "Localidade / Abrangência *", value = if (is_edit) val("localidade") else "", placeholder = "Ex.: Nacional, Bahia, Internacional", width = "100%"),
+        tags$div(
+          dl_input,
+          tags$div(
+            style = "margin-top:6px;display:flex;align-items:center;gap:6px",
+            checkboxInput("dev_ed_fluxo", "Fluxo contínuo * (desabilita data-limite)", value = fluxo_val)
+          )
+        ),
+        tags$div(
+          textInput("dev_ed_valor", "Valor disponível (numérico)", value = valor_num_str, placeholder = "Ex.: 1500000", width = "100%"),
+          textInput("dev_ed_moeda", "Moeda", value = val("moeda", "BRL"), width = "100%")
+        ),
+        tags$div(style = "grid-column:1/3", textInput("dev_ed_link", "Link oficial do edital / chamada *", value = dplyr::coalesce(val("link_detalhe"), val("link_origem")), placeholder = "https://...", width = "100%")),
+        tags$div(style = "grid-column:1/3", textInput("dev_ed_elegibilidade", "Elegibilidade / Público-alvo", value = val("elegibilidade"), placeholder = "Ex.: ICTs, Universidades, Empresas, Startups...", width = "100%")),
+        textInput("dev_ed_area", "Área temática", value = val("area_tematica"), width = "100%"),
+        textInput("dev_ed_kw", "Palavras-chave", value = val("palavras_chave"), placeholder = "Ex.: energia offshore, IA, manufatura", width = "100%"),
+        tags$div(style = "grid-column:1/3", textAreaInput("dev_ed_descricao", "Objeto de financiamento / Descrição resumida", value = val("descricao_resumida"), rows = 3, width = "100%")),
+        tags$div(
+          style = "grid-column:1/3;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 14px",
+          checkboxInput("dev_ed_auto_adherence", "Executar avaliação automática de aderência pelos critérios do SENAI CIMATEC ao salvar", value = TRUE, width = "100%")
+        )
+      ),
+      footer = tagList(
+        modalButton("Cancelar"),
+        actionButton("btn_dev_save_edital", if (is_edit) "Salvar alterações e avaliar aderência" else "Salvar edital e avaliar aderência", class = "b p", icon = icon("check"))
+      )
+    ))
+    session$sendCustomMessage("radar_sync_dev_fluxo", list())
+  }
+
+  observeEvent(input$btn_dev_open_add_edital, {
+    req(rv$user)
+    if (!isTRUE(rv$is_developer)) return()
+    open_dev_edital_modal(NULL)
+  })
+
+  observeEvent(input$dev_edit_edital_id, {
+    req(rv$user)
+    if (!isTRUE(rv$is_developer)) return()
+    id <- trimws(as.character(input$dev_edit_edital_id$id %||% ""))
+    req(nzchar(id))
+    row <- rv$opportunities |> dplyr::filter(id_registro == id)
+    if (nrow(row) > 0L) open_dev_edital_modal(row[1L, , drop = FALSE])
+  })
+
+  observeEvent(input$btn_dev_save_edital, {
+    req(rv$user, conn)
+    if (!isTRUE(rv$is_developer)) return()
+    tit <- trimws(as.character(input$dev_ed_titulo %||% ""))
+    ent <- trimws(as.character(input$dev_ed_entidade %||% ""))
+    tipo_op <- trimws(as.character(input$dev_ed_tipo %||% ""))
+    st_val <- trimws(as.character(input$dev_ed_status %||% ""))
+    pais <- trimws(as.character(input$dev_ed_pais %||% ""))
+    loc <- trimws(as.character(input$dev_ed_localidade %||% ""))
+    lnk <- trimws(as.character(input$dev_ed_link %||% ""))
+    is_fluxo <- isTRUE(input$dev_ed_fluxo)
+    dl_raw <- if (is_fluxo) "" else trimws(as.character(input$dev_ed_data_limite %||% ""))
+    dl_parsed <- if (!is_fluxo && nzchar(dl_raw)) parse_date_safe(dl_raw) else as.Date(NA)
+
+    missing <- character()
+    if (!nzchar(tit)) missing <- c(missing, "Título do edital")
+    if (!nzchar(ent)) missing <- c(missing, "Instituição financiadora")
+    if (!nzchar(tipo_op)) missing <- c(missing, "Tipo de oportunidade")
+    if (!nzchar(st_val)) missing <- c(missing, "Situação inicial")
+    if (!nzchar(pais)) missing <- c(missing, "País de origem")
+    if (!nzchar(loc)) missing <- c(missing, "Localidade / Abrangência")
+    if (!is_fluxo && !nzchar(dl_raw)) missing <- c(missing, "Data-limite (ou marque Fluxo contínuo)")
+    if (!nzchar(lnk)) missing <- c(missing, "Link oficial do edital")
+
+    if (length(missing) > 0L) {
+      msg <- paste0("Preencha os campos obrigatórios: ", paste(missing, collapse = ", "), ".")
+      dev_ed_form_err(msg)
+      showNotification(msg, type = "warning", duration = 6)
+      return()
+    }
+    if (!is_fluxo && is.na(dl_parsed)) {
+      msg <- "Data-limite inválida. Use o formato AAAA-MM-DD (ex.: 2027-03-31) ou marque Fluxo contínuo."
+      dev_ed_form_err(msg)
+      showNotification(msg, type = "warning", duration = 6)
+      return()
+    }
+    if (!grepl("^https?://", lnk, ignore.case = TRUE)) {
+      msg <- "Link oficial inválido. Informe uma URL iniciando com http:// ou https://."
+      dev_ed_form_err(msg)
+      showNotification(msg, type = "warning", duration = 6)
+      return()
+    }
+    dev_ed_form_err(NULL)
+
+    edit_id <- dev_editing_edital_id()
+    is_edit <- !is.null(edit_id) && nzchar(edit_id)
+    val_num <- suppressWarnings(as.numeric(gsub(",", ".", gsub("[^0-9.,]", "", as.character(input$dev_ed_valor %||% "")))))
+    elg <- trimws(as.character(input$dev_ed_elegibilidade %||% ""))
+    desc <- trimws(as.character(input$dev_ed_descricao %||% ""))
+    area <- trimws(as.character(input$dev_ed_area %||% ""))
+    kw <- trimws(as.character(input$dev_ed_kw %||% ""))
+    moeda <- trimws(as.character(input$dev_ed_moeda %||% "BRL"))
+
+    base_row <- if (is_edit) {
+      r_old <- rv$opportunities |> dplyr::filter(id_registro == edit_id)
+      if (nrow(r_old) > 0L) r_old[1L, , drop = FALSE] else tibble::tibble(id_registro = edit_id)
+    } else {
+      h <- digest::digest(paste(ent, normalize_text(tit), lnk, Sys.time(), sep = "||"), algo = "md5")
+      tibble::tibble(
+        id_registro = paste0("manual_", substr(h, 1L, 16L)),
+        hash_deduplicacao = h,
+        fonte_oficial = "manual_dev",
+        metodo_coleta = "manual"
+      )
+    }
+
+    base_row$titulo <- tit
+    base_row$entidade <- ent
+    base_row$tipo_oportunidade <- tipo_op
+    base_row$status <- st_val
+    base_row$pais_origem <- pais
+    base_row$localidade <- loc
+    base_row$fluxo_continuo <- if (is_fluxo) 1L else 0L
+    base_row$data_limite <- if (!is_fluxo && !is.na(dl_parsed)) format(dl_parsed, "%Y-%m-%d") else NA_character_
+    base_row$valor_financiado <- if (!is.na(val_num) && is.finite(val_num)) val_num else NA_real_
+    base_row$moeda <- if (nzchar(moeda)) moeda else "BRL"
+    base_row$link_detalhe <- lnk
+    base_row$link_origem <- lnk
+    base_row$elegibilidade <- if (nzchar(elg)) elg else NA_character_
+    base_row$area_tematica <- if (nzchar(area)) area else NA_character_
+    base_row$palavras_chave <- if (nzchar(kw)) kw else NA_character_
+    base_row$descricao_resumida <- if (nzchar(desc)) desc else NA_character_
+    if (!is_edit || is.na(base_row$texto_bruto %||% NA_character_) || !nzchar(base_row$texto_bruto %||% "")) {
+      base_row$texto_bruto <- paste(c(tit, area, kw, elg, desc)[nzchar(c(tit, area, kw, elg, desc))], collapse = " | ")
+    }
+    base_row$validacao_status <- "valido"
+    base_row$validacao_motivo <- "manual:desenvolvedor"
+    base_row$validacao_em <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+    base_row$data_hora_coleta <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+
+    clear_cols <- character()
+    if (is.na(base_row$data_limite)) clear_cols <- c(clear_cols, "data_limite")
+    if (is.na(base_row$valor_financiado)) clear_cols <- c(clear_cols, "valor_financiado")
+    if (is.na(base_row$link_detalhe)) clear_cols <- c(clear_cols, "link_detalhe")
+    if (is.na(base_row$elegibilidade)) clear_cols <- c(clear_cols, "elegibilidade")
+    if (is.na(base_row$descricao_resumida)) clear_cols <- c(clear_cols, "descricao_resumida")
+    clear_list <- if (length(clear_cols) > 0L && is_edit) stats::setNames(list(clear_cols), edit_id) else NULL
+
+    if (isTRUE(input$dev_ed_auto_adherence)) {
+      for (nuc in names(.nucleus_evaluators())) {
+        base_row[[paste0("aderencia_", nuc, "_nivel")]] <- NA_character_
+        base_row[[paste0("aderencia_", nuc, "_justificativa")]] <- NA_character_
+        base_row[[paste0("aderencia_", nuc, "_score")]] <- NA_real_
+      }
+      base_row <- ensure_nucleus_levels(base_row)
+      base_row$campus <- derive_campus_from_levels(base_row)
+    }
+
+    withProgress(message = "Salvando edital e calculando aderência...", {
+      upsert_opportunities(conn, base_row, clear_fields = clear_list)
+    })
+    removeModal()
+    refresh_data()
+    log_user_access(conn, rv$user, action = if (is_edit) "EDITAR_EDITAL" else "ADICIONAR_EDITAL", details = sprintf("%s (%s)", tit, base_row$id_registro[[1L]]))
+    camp_msg <- base_row$campus[[1L]] %||% "A classificar"
+    session$sendCustomMessage("radar_toast", list(message = sprintf("Edital salvo! Aderência automática: %s", camp_msg)))
+  })
+
+  observeEvent(input$dev_del_edital_id, {
+    req(rv$user)
+    if (!isTRUE(rv$is_developer)) return()
+    id <- trimws(as.character(input$dev_del_edital_id$id %||% ""))
+    req(nzchar(id))
+    row <- rv$opportunities |> dplyr::filter(id_registro == id)
+    if (nrow(row) == 0L) return()
+    dev_deleting_edital_id(id)
+    showModal(modalDialog(
+      title = tags$div(style = "color:#b91c1c;font-weight:700", tags$i(class = "fa-solid fa-triangle-exclamation"), " Confirmar Exclusão de Edital"),
+      p("Deseja realmente excluir permanentemente este edital da base de dados?"),
+      tags$div(style = "background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;font-weight:600;color:#991b1b", row$titulo[[1L]]),
+      footer = tagList(
+        modalButton("Cancelar"),
+        actionButton("btn_dev_confirm_del_edital", "Excluir definitivamente", class = "btn btn-danger", icon = icon("trash"))
+      )
+    ))
+  })
+
+  observeEvent(input$btn_dev_confirm_del_edital, {
+    req(rv$user, conn)
+    if (!isTRUE(rv$is_developer)) return()
+    id <- dev_deleting_edital_id()
+    req(nzchar(id))
+    delete_opportunity_by_id(conn, id)
+    removeModal()
+    refresh_data()
+    log_user_access(conn, rv$user, action = "EXCLUIR_EDITAL", details = sprintf("Excluiu edital %s", id))
+    session$sendCustomMessage("radar_toast", list(message = "Edital excluído da base"))
+  })
+
   # Otimização de performance: suspende saídas pesadas em abas ocultas até serem ativadas pelo usuário
   try({
-    outputOptions(output, "overview_campus_plot", suspendWhenHidden = TRUE)
-    outputOptions(output, "overview_status_plot", suspendWhenHidden = TRUE)
-    outputOptions(output, "overview_highlights_ui", suspendWhenHidden = TRUE)
     outputOptions(output, "admin_sources_table", suspendWhenHidden = TRUE)
     outputOptions(output, "dev_summary_cards_ui", suspendWhenHidden = TRUE)
     outputOptions(output, "dev_panel_status_ui", suspendWhenHidden = TRUE)
     outputOptions(output, "dev_users_table_ui", suspendWhenHidden = TRUE)
     outputOptions(output, "dev_audit_logs_table", suspendWhenHidden = TRUE)
+    outputOptions(output, "dev_editais_table", suspendWhenHidden = TRUE)
     outputOptions(output, "user_permissions_table", suspendWhenHidden = TRUE)
     outputOptions(output, "user_access_logs_table", suspendWhenHidden = TRUE)
     outputOptions(output, "logs_table", suspendWhenHidden = TRUE)
     outputOptions(output, "saved_searches_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "funders_plot", suspendWhenHidden = TRUE)
     outputOptions(output, "funders_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "themes_plot", suspendWhenHidden = TRUE)
-    outputOptions(output, "theme_funder_plot", suspendWhenHidden = TRUE)
-    outputOptions(output, "keywords_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "naval_results_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "sertao_results_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "aero_results_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "digital_results_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "park_results_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "startups_results_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "recommended_table", suspendWhenHidden = TRUE)
-    outputOptions(output, "collaborators_table", suspendWhenHidden = TRUE)
+    outputOptions(output, "v12_criteria_table", suspendWhenHidden = TRUE)
   }, silent = TRUE)
 }
 
