@@ -3,7 +3,7 @@ FROM rocker/r-ver:4.4.0 AS builder
 
 # Instala dependências de sistema necessárias para compilação/instalação no builder
 # libuv1-dev é necessário para compilação e carregamento do pacote 'fs' (dependência do googledrive e polite)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update -o Acquire::Retries=5 && apt-get install -y --no-install-recommends \
     libcurl4-openssl-dev \
     libssl-dev \
     libxml2-dev \
@@ -61,17 +61,17 @@ RUN R -e "options(repos = c(CRAN = 'https://packagemanager.posit.co/cran/__linux
 FROM rocker/r-ver:4.4.0
 
 # Instala dependências de runtime necessárias para a execução
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update -o Acquire::Retries=5 && apt-get install -y --no-install-recommends \
     libcurl4 \
     curl \
     openssl \
     libxml2 \
-    libpoppler-cpp9v5 \
+    libpoppler-cpp0v5 \
     sqlite3 \
     libsqlite3-0 \
     libpq5 \
     libpng16-16 \
-    libjpeg62-turbo \
+    libjpeg-turbo8 \
     libtiff5 \
     libfreetype6 \
     libharfbuzz0b \
