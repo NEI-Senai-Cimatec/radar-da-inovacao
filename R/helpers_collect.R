@@ -4090,6 +4090,21 @@ collect_all_sources <- function(conn, source_ids = NULL, max_pages = 5, max_reco
       }
     }
 
+    # Camada documental: somente registros que permaneceram sem prazo após
+    # scraping + enriquecimento padrão (nao_identificado/nao_informado).
+    document_fallback_enabled <- !identical(
+      tolower(Sys.getenv("DOCUMENT_FALLBACK_ENABLED", "true")), "false"
+    )
+    if (document_fallback_enabled && nrow(recs) > 0) {
+      recs <- tryCatch(
+        recover_missing_deadlines_from_documents(recs, conn = conn, log_path = log_path),
+        error = function(e) {
+          log_write(log_path, "WARN", sprintf("Falha no fallback documental para fonte %s: %s", sid, e$message))
+          recs
+        }
+      )
+    }
+
     # Traduzir registros EU para pt-br (habilitado por padrao, desabilitar com AI_TRANSLATE_EU=false)
     translate_eu <- identical(tolower(Sys.getenv("AI_TRANSLATE_EU", "true")), "true")
     is_eu_source <- sid %in% c("horizon_europe", "erc")

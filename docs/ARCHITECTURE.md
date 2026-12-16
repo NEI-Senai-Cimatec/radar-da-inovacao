@@ -151,3 +151,43 @@ fontes_financiamento ──> collect_sources_parallel (future/multisession,
   resumo por status com WARN por registro ausente; script
   `migrations/2026-12-15_prazos_semanticos.R` aplica colunas e backfill
   idempotente com backup da base SQLite.
+
+## 9. Fallback documental de prazos (PDF → Markdown → IA)
+
+Executado após scraping + enriquecimento IA quando a oportunidade permanece
+sem prazo (`data_limite` ausente e `prazo_status` em `nao_identificado`/
+`nao_informado`), sem rodar para ausências legítimas (`fluxo_continuo`,
+`previsao`, `nao_aplicavel`, `recorrente`).
+
+```
+registro sem prazo
+  -> descoberta de anexos (link_documento_pdf + HTML da página/detalhe)
+  -> allowlist/SSRF + download (timeout, limite de bytes, assinatura %PDF, SHA-256)
+  -> conversão PDF → Markdown por anexo (texto/OCR) em data/documents/<id>/
+  -> análise individual do Markdown (regras + IA estruturada)
+  -> validação de evidência literal, coerência com publicação e status
+  -> consolidação (retificação > edital > cronograma; data mais tardia)
+  -> persistência em oportunidade_documentos / oportunidade_documento_extracoes
+     e atualização de data_limite/prazo_status/prazo_origem/prazo_evidencia/prazo_regra
+```
+
+- **Módulo:** `R/helpers_documents.R` (`extract_attachment_urls`,
+  `is_safe_attachment_url`, `download_pdf_attachment`,
+  `convert_pdf_to_markdown`, `split_markdown_for_ai`,
+  `extract_markdown_deadline_candidates`, `validate_document_deadline_candidate`,
+  `analyze_markdown_document`, `consolidate_deadline_candidates`,
+  `recover_deadline_from_documents`, `recover_missing_deadlines_from_documents`).
+- **Tabelas:** `oportunidade_documentos` e `oportunidade_documento_extracoes`
+  criadas de forma idempotente em `create_tables()`.
+- **Configuração:** `DOCUMENT_FALLBACK_ENABLED` (default `true`),
+  `DOCUMENT_FALLBACK_USE_AI` (default `true`), `DOCUMENTS_DIR`,
+  `DOCUMENTS_MAX_BYTES`, `DOCUMENTS_MAX_PAGES`, `DOCUMENT_MAX_DOCS`,
+  `DOCUMENT_AI_MAX_CHARS`, `DOCUMENT_AI_MAX_CHUNKS`, `DOCUMENT_HTTP_TIMEOUT`,
+  `DOCUMENT_OCR_LANG`.
+- **Proveniência:** `prazo_origem` = `pdf_markdown_ia` ou `pdf_markdown_regra`;
+  `prazo_evidencia` inclui `[doc:<id> pag:<n>] <trecho literal>`.
+- **Segurança:** bloqueio de localhost/IPs privados/link-local e esquemas não
+  HTTP(S), validação de assinatura `%PDF`, limites de tamanho/páginas/documentos;
+  conteúdo Markdown tratado como dado não confiável contra prompt injection.
+- **Backfill operacional:** `migrations/2026-12-16_prazos_por_anexos.R`
+  (`--dry-run`, `--limit=N`, `--no-ai`), com backup automático no SQLite.

@@ -111,6 +111,7 @@ safe_source <- function(path) {
 COLLECTOR_HELPER_FILES <- c(
   "R/helpers_utils.R",
   "R/helpers_deadlines.R",
+  "R/helpers_documents.R",
   "R/helpers_taxonomy.R",
   "R/helpers_db.R",
   "R/helpers_status.R",
@@ -121,6 +122,7 @@ COLLECTOR_HELPER_FILES <- c(
 
 safe_source("R/helpers_utils.R")
 safe_source("R/helpers_deadlines.R")
+safe_source("R/helpers_documents.R")
 safe_source("R/helpers_taxonomy.R")
 safe_source("R/helpers_db.R")
 safe_source("R/helpers_text.R")

@@ -319,11 +319,57 @@ create_postgres_tables <- function(conn) {
   invisible(TRUE)
 }
 
+ensure_document_tables <- function(conn) {
+  db_execute(conn, "
+    CREATE TABLE IF NOT EXISTS oportunidade_documentos (
+      id TEXT PRIMARY KEY,
+      id_oportunidade TEXT,
+      url_origem TEXT,
+      url_documento TEXT,
+      tipo_mime TEXT,
+      hash_sha256 TEXT,
+      tamanho_bytes INTEGER,
+      total_paginas INTEGER,
+      status_download TEXT,
+      status_conversao TEXT,
+      caminho_markdown TEXT,
+      erro_download TEXT,
+      erro_conversao TEXT,
+      data_processamento TEXT
+    )")
+  db_execute(conn, "
+    CREATE TABLE IF NOT EXISTS oportunidade_documento_extracoes (
+      id TEXT PRIMARY KEY,
+      documento_id TEXT,
+      id_oportunidade TEXT,
+      prazo_status TEXT,
+      data_limite TEXT,
+      data_abertura TEXT,
+      data_publicacao TEXT,
+      data_encerramento TEXT,
+      prazo_regra TEXT,
+      prazo_evidencia TEXT,
+      pagina INTEGER,
+      secao TEXT,
+      confianca REAL,
+      modelo TEXT,
+      prompt_versao TEXT,
+      valido INTEGER,
+      motivo_rejeicao TEXT,
+      criado_em TEXT
+    )")
+  invisible(TRUE)
+}
+
 create_tables <- function(conn) {
   if (identical(db_backend(conn), "postgres")) {
-    return(create_postgres_tables(conn))
+    create_postgres_tables(conn)
+    ensure_document_tables(conn)
+    return(invisible(TRUE))
   }
   create_sqlite_tables(conn)
+  ensure_document_tables(conn)
+  invisible(TRUE)
 }
 
 create_sqlite_tables <- function(conn) {

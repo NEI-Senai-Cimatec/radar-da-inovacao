@@ -18,6 +18,12 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
   prazo existente, sem datas sem evidência textual ou anteriores à publicação).
 - Observabilidade de prazos: métrica `missing_deadline` por fonte/base, resumo
   por status e WARN por registro sem prazo.
+- Fallback documental de prazos (`R/helpers_documents.R`): descoberta e
+  download seguro de anexos PDF, conversão PDF→Markdown (texto/OCR), análise
+  individual por Markdown com regras + IA estruturada, validação de evidência
+  literal, consolidação (retificação/edital/fases), tabelas
+  `oportunidade_documentos`/`oportunidade_documento_extracoes` e script
+  `migrations/2026-12-16_prazos_por_anexos.R` (`--dry-run`, `--limit`, `--no-ai`).
 - Taxonomia canônica de `tipo_oportunidade` em 5 categorias
   (`edital_chamada`, `bolsa_fellowship`, `premio`, `licitacao_contratacao`,
   `outros`), com preservação do valor bruto em `tipo_oportunidade_original`.
