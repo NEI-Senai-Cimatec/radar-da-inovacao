@@ -1390,3 +1390,14 @@ get_collection_throughput <- function(conn, hours = 24) {
     error = function(e) data.frame()
   )
 }
+
+#' Limpa editais rastreados, aliases e oportunidades para reconstrucao do zero.
+reset_opportunities_db <- function(conn) {
+  if (is.null(conn) || !DBI::dbIsValid(conn)) {
+    stop("Conexao invalida para limpar oportunidades.", call. = FALSE)
+  }
+  # editais_rastreados referencia oportunidades(id_registro) com ON DELETE RESTRICT
+  try(DBI::dbExecute(conn, "DELETE FROM editais_rastreados"), silent = TRUE)
+  try(DBI::dbExecute(conn, "DELETE FROM id_aliases"), silent = TRUE)
+  DBI::dbExecute(conn, "DELETE FROM oportunidades")
+}

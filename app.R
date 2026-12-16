@@ -2028,6 +2028,7 @@ server <- function(input, output, session) {
         checkboxInput("collect_use_ai", "Usar IA para enriquecimento", value = ai_available())
       ),
       checkboxInput("collect_export", "Salvar CSV, RDS e XLSX ao final", value = TRUE),
+      checkboxInput("collect_reset_db", "Zerar oportunidades antes de coletar (preencher do zero)", value = FALSE),
       footer = tagList(modalButton("Cancelar"), actionButton("confirm_collect_official", "Executar coleta", class = "btn-success"))
     ))
   })
@@ -2086,6 +2087,7 @@ server <- function(input, output, session) {
       export_dir_bg   = export_dir,
       log_path_bg     = log_path,
       do_export_bg    = isTRUE(input$collect_export),
+      reset_db_bg     = isTRUE(input$collect_reset_db),
       db_path_bg      = db_path,
       helper_files_bg = COLLECTOR_HELPER_FILES,
       status_file_bg  = normalizePath(status_file, winslash = "/", mustWork = FALSE),
@@ -2115,7 +2117,7 @@ server <- function(input, output, session) {
       func = function(app_dir_bg, source_ids_bg, max_pages_bg, max_records_bg,
                       use_ai_bg, export_dir_bg, log_path_bg, do_export_bg,
                       db_path_bg, helper_files_bg, status_file_bg, log_file_bg,
-                      database_url_bg, ai_env_vars) {
+                      database_url_bg, ai_env_vars, reset_db_bg = FALSE) {
         
         # Configura biblioteca local no processo filho
         local_libs_bg <- file.path(app_dir_bg, "R_libs")
@@ -2159,6 +2161,11 @@ server <- function(input, output, session) {
         # Conexão própria do processo filho: Postgres (DATABASE_URL) ou SQLite local
         bg_conn <- conectar_banco(db_path_bg)
         on.exit(DBI::dbDisconnect(bg_conn), add = TRUE)
+
+        if (isTRUE(reset_db_bg)) {
+          n_del <- reset_opportunities_db(bg_conn)
+          message(sprintf("[callr] Base zerada para reconstrucao (%d registro(s) removido(s)).", as.integer(n_del %||% 0L)))
+        }
 
         collect_all_sources(
           conn               = bg_conn,

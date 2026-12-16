@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # tools/auto_collect.R — Execução autônoma de coleta para GitHub Actions ou Cron
 
-main_auto_collect <- function(test_mode = FALSE, source_filter = NULL) {
+main_auto_collect <- function(test_mode = FALSE, source_filter = NULL, reset_db = FALSE) {
   app_dir <- normalizePath(getwd(), winslash = "/", mustWork = FALSE)
 
   # Identificação do ambiente de execução (Posit Connect, GitHub Actions ou Cron)
@@ -129,6 +129,10 @@ main_auto_collect <- function(test_mode = FALSE, source_filter = NULL) {
                   if (is.null(source_filter)) "TODAS" else paste(source_filter, collapse = ", ")))
 
   # Execução oficial da coleta
+  if (isTRUE(reset_db)) {
+    n_del <- reset_opportunities_db(conn)
+    message(sprintf("[AutoCollect] Base zerada para reconstrucao (%d registro(s) removido(s)).", as.integer(n_del %||% 0L)))
+  }
   res <- tryCatch(
     {
       collect_all_sources(
@@ -238,5 +242,6 @@ main_auto_collect <- function(test_mode = FALSE, source_filter = NULL) {
 if (sys.nframe() == 0L) {
   args <- commandArgs(trailingOnly = TRUE)
   is_test <- "--test" %in% args || "--dry-run" %in% args
-  main_auto_collect(test_mode = is_test)
+  do_reset <- "--reset-db" %in% args
+  main_auto_collect(test_mode = is_test, reset_db = do_reset)
 }
