@@ -1049,19 +1049,21 @@ server <- function(input, output, session) {
   # Abas 'Buscas Salvas' e 'Administração' são exclusivas de Diretoria, Superintendência e Desenvolvedores.
   # Sub-aba 'Painel do Desenvolvedor' dentro de 'Administração' é exclusiva do perfil 'desenvolvedor'.
   observe({
-    if (!isTRUE(rv$is_dev_diretoria)) {
-      bslib::nav_hide(id = "main_tabs", target = "buscas_salvas")
-      bslib::nav_hide(id = "main_tabs", target = "administracao")
-    } else {
-      bslib::nav_show(id = "main_tabs", target = "buscas_salvas")
-      bslib::nav_show(id = "main_tabs", target = "administracao")
-    }
+    tryCatch({
+      if (!isTRUE(rv$is_dev_diretoria)) {
+        bslib::nav_hide(id = "main_tabs", target = "buscas_salvas")
+        bslib::nav_hide(id = "main_tabs", target = "administracao")
+      } else {
+        bslib::nav_show(id = "main_tabs", target = "buscas_salvas")
+        bslib::nav_show(id = "main_tabs", target = "administracao")
+      }
 
-    if (!isTRUE(rv$is_developer)) {
-      bslib::nav_hide(id = "admin_subtabs", target = "painel_desenvolvedor")
-    } else {
-      bslib::nav_show(id = "admin_subtabs", target = "painel_desenvolvedor")
-    }
+      if (!isTRUE(rv$is_developer)) {
+        bslib::nav_hide(id = "admin_subtabs", target = "painel_desenvolvedor")
+      } else {
+        bslib::nav_show(id = "admin_subtabs", target = "painel_desenvolvedor")
+      }
+    }, error = function(e) message("[UI] erro nav_hide/show: ", conditionMessage(e)))
   })
 
   # Evento de autenticação no Supabase (Login)
@@ -1807,29 +1809,31 @@ server <- function(input, output, session) {
   # Validação de API Key no startup do Shiny (somente após login, diferida para não travar a UI)
   observe({
     req(rv$user)
-    key_ok <- validate_ai_config()
-    if (!key_ok) {
-      showNotification(
-        "Aviso de IA Desativada: Nenhuma chave de API de IA (Gemini, OpenAI, Nvidia, Anthropic, Groq, OpenRouter, DeepSeek, Bluesminds) foi configurada. O enriquecimento e auditoria de editais com IA estarão desativados. Consulte o README.md para obter instruções de configuração.",
-        type = "warning",
-        duration = NULL,
-        id = "ai_missing_warning"
-      )
-    } else {
-      ai_session <- session
-      later::later(function() {
-        if (!is.null(ai_session) && isTRUE(ai_session$isClosed())) return()
-        ai_health <- tryCatch(ai_healthcheck(timeout_sec = 3), error = function(e) list(ok = FALSE, error = e$message))
-        if (!isTRUE(ai_health$ok)) {
-          showNotification(
-            paste("Aviso: IA indisponível —", ai_health$error, ". Enriquecimento desativado."),
-            type = "warning", duration = 8, id = "ai_health_warning"
-          )
-        } else {
-          message(sprintf("IA saudável: %s (%s)", ai_health$provider, ai_health$model))
-        }
-      }, 0.5)
-    }
+    tryCatch({
+      key_ok <- validate_ai_config()
+      if (!key_ok) {
+        showNotification(
+          "Aviso de IA Desativada: Nenhuma chave de API de IA (Gemini, OpenAI, Nvidia, Anthropic, Groq, OpenRouter, DeepSeek, Bluesminds) foi configurada. O enriquecimento e auditoria de editais com IA estarão desativados. Consulte o README.md para obter instruções de configuração.",
+          type = "warning",
+          duration = NULL,
+          id = "ai_missing_warning"
+        )
+      } else {
+        ai_session <- session
+        later::later(function() {
+          if (!is.null(ai_session) && isTRUE(ai_session$isClosed())) return()
+          ai_health <- tryCatch(ai_healthcheck(timeout_sec = 3), error = function(e) list(ok = FALSE, error = e$message))
+          if (!isTRUE(ai_health$ok)) {
+            showNotification(
+              paste("Aviso: IA indisponível —", ai_health$error, ". Enriquecimento desativado."),
+              type = "warning", duration = 8, id = "ai_health_warning"
+            )
+          } else {
+            message(sprintf("IA saudável: %s (%s)", ai_health$provider, ai_health$model))
+          }
+        }, 0.5)
+      }
+    }, error = function(e) message("[UI] erro validate_ai_config: ", conditionMessage(e)))
   })
 
   # Função para exibir modal de alerta de falha de conexão/bloqueio
@@ -1872,9 +1876,13 @@ server <- function(input, output, session) {
   }
 
   observe({
-    opps <- filtered_results()
-    funder_choices <- sort(unique(opps$entidade))
-    updateSelectInput(session, "selected_funder", choices = funder_choices, selected = if (length(funder_choices) > 0) funder_choices[[1]] else "")
+    req(rv$user)
+    opps <- tryCatch(filtered_results(), error = function(e) {
+      message("[UI] erro em filtered_results (selected_funder): ", conditionMessage(e))
+      tibble::tibble()
+    })
+    funder_choices <- if (nrow(opps) > 0 && "entidade" %in% names(opps)) sort(unique(opps$entidade)) else character()
+    try(updateSelectInput(session, "selected_funder", choices = funder_choices, selected = if (length(funder_choices) > 0) funder_choices[[1]] else ""), silent = TRUE)
   })
 
   build_filters_json <- function() {
@@ -2206,8 +2214,14 @@ server <- function(input, output, session) {
     if (nzchar(query)) {
       df <- tryCatch(apply_boolean_search(df, query, text_cols = c("titulo", "subtitulo", "descricao_resumida", "descricao_completa", "palavras_chave", "area_tematica", "elegibilidade")), error = function(e) df)
     }
-    df <- apply_structured_filters(df, rv$advanced_filters)
-    compute_adherence_score(df, conn, query, signature = interest_sig())
+    df <- tryCatch(apply_structured_filters(df, rv$advanced_filters), error = function(e) {
+      message("[UI] erro apply_structured_filters: ", conditionMessage(e)); df
+    })
+    tryCatch(compute_adherence_score(df, conn, query, signature = interest_sig()), error = function(e) {
+      message("[UI] erro compute_adherence_score: ", conditionMessage(e))
+      if (!"score_aderencia" %in% names(df)) df$score_aderencia <- 0
+      df
+    })
   })
 
   # Resultados com TODOS os filtros do sidebar, exceto o filtro de Campi.

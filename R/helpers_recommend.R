@@ -1,7 +1,7 @@
 
 read_profile <- function(conn) {
-  if (is.null(conn)) return(NULL)
-  profile <- DBI::dbGetQuery(conn, "SELECT * FROM perfil_usuario LIMIT 1")
+  if (is.null(conn) || !tryCatch(DBI::dbIsValid(conn), error = function(e) FALSE)) return(NULL)
+  profile <- tryCatch(DBI::dbGetQuery(conn, "SELECT * FROM perfil_usuario LIMIT 1"), error = function(e) data.frame())
   if (nrow(profile) == 0) return(NULL)
   profile
 }
@@ -32,7 +32,11 @@ collect_interest_signature <- function(conn, current_query = "") {
       profile_lists$areas <- unique(normalize_text(c(profile_lists$areas, CIMATEC_INSTITUTIONAL_AREAS)))
     }
   }
-  history <- if (is.null(conn)) data.frame(query_text = character()) else DBI::dbGetQuery(conn, "SELECT query_text FROM historico_buscas ORDER BY executed_at DESC LIMIT 10")
+  history <- if (is.null(conn) || !tryCatch(DBI::dbIsValid(conn), error = function(e) FALSE)) {
+    data.frame(query_text = character())
+  } else {
+    tryCatch(DBI::dbGetQuery(conn, "SELECT query_text FROM historico_buscas ORDER BY executed_at DESC LIMIT 10"), error = function(e) data.frame(query_text = character()))
+  }
   history_terms <- unique(unlist(lapply(history$query_text, extract_query_terms)))
   current_terms <- extract_query_terms(current_query)
   list(
@@ -113,7 +117,9 @@ compute_adherence_score <- function(df, conn, current_query = "", signature = NU
   # Agora, casar `target` termos já vale 100 (keywords: 3; área/elegibilidade: 1).
   calc_pattern_score <- function(patterns, index_vec, target = 3L) {
     if (n_rows == 0L || length(patterns) == 0L) return(rep(0, n_rows))
-    hit_mat <- vapply(patterns, function(pat) grepl(pat, index_vec, ignore.case = TRUE, perl = TRUE), logical(n_rows))
+    hit_mat <- vapply(patterns, function(pat) {
+      tryCatch(grepl(pat, index_vec, ignore.case = TRUE, perl = TRUE), error = function(e) rep(FALSE, n_rows))
+    }, logical(n_rows))
     hits <- if (n_rows == 1L) sum(hit_mat) else if (is.matrix(hit_mat)) rowSums(hit_mat) else as.numeric(hit_mat)
     goal <- max(1L, min(as.integer(target), length(patterns)))
     100 * pmin(1, hits / goal)
