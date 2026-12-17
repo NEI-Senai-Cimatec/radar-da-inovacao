@@ -7,7 +7,7 @@ required_packages <- c(
   "shiny", "bslib", "DT", "dplyr", "tidyr", "purrr", "stringr", "stringi", "lubridate",
   "ggplot2", "plotly", "DBI", "RSQLite", "jsonlite", "digest", "htmltools",
   "rvest", "xml2", "httr", "httr2", "tibble", "tools", "readr", "writexl", "janitor",
-  "glue", "progress", "pdftools", "polite", "callr", "shinycssloaders", "googledrive",
+  "glue", "progress", "pdftools", "callr", "shinycssloaders", "googledrive",
   "base64enc", "RPostgres"
 )
 
@@ -59,7 +59,6 @@ if (length(missing_after_install) > 0) {
 }
 
 library(janitor)
-library(polite)
 invisible(lapply(required_packages, library, character.only = TRUE))
 # callr::r_bg() é usado para execução em background (sem future)
 .GlobalEnv$.global_scraping_active <- FALSE

@@ -37,7 +37,7 @@ install.packages(c(
   "shiny", "bslib", "DT", "dplyr", "tidyr", "purrr", "stringr", "stringi",
   "lubridate", "ggplot2", "plotly", "DBI", "RSQLite", "RPostgres", "jsonlite", "digest",
   "htmltools", "rvest", "xml2", "httr2", "tibble", "readr", "writexl",
-  "janitor", "glue", "progress", "pdftools", "polite", "callr",
+  "janitor", "glue", "progress", "pdftools", "callr",
   "shinycssloaders", "reticulate", "chromote", "googledrive", "httr",
   "memoise", "uuid"
 ))

@@ -2,7 +2,7 @@
 FROM rocker/r-ver:4.4.0 AS builder
 
 # Instala dependências de sistema necessárias para compilação/instalação no builder
-# libuv1-dev é necessário para compilação e carregamento do pacote 'fs' (dependência do googledrive e polite)
+# libuv1-dev é necessário para compilação e carregamento do pacote 'fs' (dependência do googledrive)
 RUN apt-get update -o Acquire::Retries=5 && apt-get install -y --no-install-recommends \
     libcurl4-openssl-dev \
     libssl-dev \
@@ -36,7 +36,7 @@ RUN R -e "options(repos = c(CRAN = 'https://packagemanager.posit.co/cran/__linux
     'stringr', 'stringi', 'lubridate', 'ggplot2', 'plotly', \
     'DBI', 'RSQLite', 'jsonlite', 'digest', 'htmltools', \
     'rvest', 'xml2', 'httr2', 'tibble', 'readr', 'writexl', \
-    'janitor', 'glue', 'progress', 'pdftools', 'polite', \
+    'janitor', 'glue', 'progress', 'pdftools', \
     'callr', 'shinycssloaders', 'reticulate', 'chromote', \
     'googledrive', 'httr', 'memoise', 'ratelimitr', 'uuid', \
     'readxl', 'base64enc', 'tesseract', 'RPostgres' \
