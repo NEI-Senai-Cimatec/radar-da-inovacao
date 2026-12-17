@@ -95,8 +95,17 @@ ENV RETICULATE_PYTHON=/usr/bin/python3
 ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/playwright
 
 # Instala dependências Python (Playwright + Stealth) e baixa o chromium para o local compartilhado
-RUN pip3 install --no-cache-dir playwright playwright-stealth && \
-    playwright install --with-deps chromium && \
+# Retry em volta do playwright install: --with-deps chama apt-get update internamente e
+# falhas transitórias de sincronização dos mirrors do Ubuntu não devem abortar o build.
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/99retries && \
+    DEBIAN_FRONTEND=noninteractive pip3 install --no-cache-dir playwright playwright-stealth && \
+    for attempt in 1 2 3 4 5; do \
+      echo "Tentativa ${attempt}/5: instalando Chromium e dependências do Playwright..."; \
+      DEBIAN_FRONTEND=noninteractive playwright install --with-deps chromium && break; \
+      echo "Falha na tentativa ${attempt}/5; aguardando 20s para o mirror sincronizar..."; \
+      if [ "$attempt" = "5" ]; then exit 1; fi; \
+      sleep 20; \
+    done && \
     chmod -R 755 /usr/local/share/playwright
 
 # Copia a biblioteca do R compilada do estágio anterior
